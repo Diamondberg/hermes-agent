@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 
 import type { NewSessionPlacement } from '@/app/chat/new-session-drag'
+import { PROJECT_CONTEXT_MAX_CHARS } from '@/app/session/hooks/use-prompt-actions/project-context-injection'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import {
@@ -31,14 +32,15 @@ import {
   enterProject,
   generateProjectIdea,
   pickProjectFolders,
-  renameProject
+  renameProject,
+  updateProject
 } from '@/store/projects'
 
 import { baseName } from './projects/workspace-groups'
 
 // Single dialog mounted once in the sidebar; it renders create / rename /
-// add-folder flows driven by the $projectDialog atom. Folders are chosen via
-// the native directory picker (reused from the default-project-dir setting).
+// edit-context / add-folder flows driven by the $projectDialog atom. Folders are
+// chosen via the native directory picker (reused from the default-project-dir setting).
 export function ProjectDialog() {
   const { t } = useI18n()
   const p = t.sidebar.projects
@@ -47,12 +49,14 @@ export function ProjectDialog() {
   const mode = state?.mode ?? 'create'
 
   const [name, setName] = useState('')
+  const [note, setNote] = useState('')
   const [folders, setFolders] = useState<string[]>([])
   const [idea, setIdea] = useState('')
   const [templates, setTemplates] = useState<ProjectIdeaTemplate[]>([])
   const [generatingIdea, setGeneratingIdea] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
+  const noteRef = useRef<HTMLTextAreaElement>(null)
 
   // A "New project" DRAG arms where the project should start (tab-strip slot /
   // pane edge / pane center) before the dialog opens. Snapshot it per open —
@@ -73,17 +77,20 @@ export function ProjectDialog() {
   useEffect(() => {
     if (open) {
       setName(state?.name ?? '')
+      setNote(state?.description ?? '')
       setFolders([])
       setIdea('')
       setTemplates(randomIdeaTemplates())
       setGeneratingIdea(false)
       setSubmitting(false)
 
-      if (mode !== 'add-folder') {
+      if (mode === 'edit-context') {
+        window.setTimeout(() => noteRef.current?.focus(), 0)
+      } else if (mode !== 'add-folder') {
         window.setTimeout(() => nameRef.current?.select(), 0)
       }
     }
-  }, [open, mode, state?.name])
+  }, [open, mode, state?.name, state?.description])
 
   const onOpenChange = (next: boolean) => {
     if (!next) {
@@ -160,6 +167,15 @@ export function ProjectDialog() {
       return
     }
 
+    // The context note is user-authored: it is written ONLY here, on an explicit
+    // save. Emptying it is a valid save (clears the note); the bound matches the
+    // injection cap so the dialog can never store what the injector would cut.
+    if (mode === 'edit-context' && projectId) {
+      await runSubmit(() => updateProject(projectId, { description: note.trim() }))
+
+      return
+    }
+
     // A project owns sessions by folder (cwd-prefix), so creation requires at
     // least one — a folder-less project couldn't hold a session anyway.
     if (mode === 'create' && trimmed && folders.length) {
@@ -200,7 +216,14 @@ export function ProjectDialog() {
     }
   }
 
-  const title = mode === 'rename' ? p.renameTitle : mode === 'add-folder' ? p.addFolderTitle : p.createTitle
+  const title =
+    mode === 'rename'
+      ? p.renameTitle
+      : mode === 'edit-context'
+        ? p.contextTitle
+        : mode === 'add-folder'
+          ? p.addFolderTitle
+          : p.createTitle
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
@@ -208,9 +231,10 @@ export function ProjectDialog() {
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {mode === 'create' && <DialogDescription>{p.createDesc}</DialogDescription>}
+          {mode === 'edit-context' && <DialogDescription>{p.contextDesc}</DialogDescription>}
         </DialogHeader>
 
-        {mode !== 'add-folder' && (
+        {mode !== 'add-folder' && mode !== 'edit-context' && (
           <Input
             autoFocus
             disabled={submitting}
@@ -226,6 +250,18 @@ export function ProjectDialog() {
             placeholder={p.namePlaceholder}
             ref={nameRef}
             value={name}
+          />
+        )}
+
+        {mode === 'edit-context' && (
+          <Textarea
+            className="min-h-28 text-[0.8125rem]"
+            disabled={submitting}
+            maxLength={PROJECT_CONTEXT_MAX_CHARS}
+            onChange={event => setNote(event.target.value)}
+            placeholder={p.contextPlaceholder}
+            ref={noteRef}
+            value={note}
           />
         )}
 
@@ -345,11 +381,11 @@ export function ProjectDialog() {
               {t.common.cancel}
             </Button>
             <Button
-              disabled={submitting || !name.trim() || (mode === 'create' && folders.length === 0)}
+              disabled={submitting || (mode !== 'edit-context' && !name.trim()) || (mode === 'create' && folders.length === 0)}
               onClick={() => void submit()}
               type="button"
             >
-              {mode === 'rename' ? t.common.save : p.create}
+              {mode === 'rename' || mode === 'edit-context' ? t.common.save : p.create}
             </Button>
           </DialogFooter>
         )}

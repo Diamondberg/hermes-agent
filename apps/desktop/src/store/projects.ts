@@ -1401,12 +1401,12 @@ export async function renameProject(id: string, name: string): Promise<void> {
   await updateProject(id, { name })
 }
 
-// Patch top-level project fields (name / appearance). Optimistic: the cached
+// Patch top-level project fields (name / context note / appearance). Optimistic: the cached
 // tree + list update instantly so a color/icon/name change has no round-trip
 // lag; only a failed write reconciles from the server.
 export async function updateProject(
   id: string,
-  patch: { name?: string; color?: null | string; icon?: null | string }
+  patch: { description?: string; name?: string; color?: null | string; icon?: null | string }
 ): Promise<void> {
   const context = await activeProjectsContext(writableProjectProfile())
   const snap = snapshotProjects()
@@ -1597,9 +1597,11 @@ export async function setActiveProject(id: null | string): Promise<void> {
 // menu can open create / rename / add-folder flows without prop threading
 // (mirrors $profileCreateRequest).
 export interface ProjectDialogState {
-  mode: 'add-folder' | 'create' | 'rename'
+  mode: 'add-folder' | 'create' | 'edit-context' | 'rename'
   projectId?: string
   name?: string
+  /** The current context note, resolved by the opener from the project row (edit-context only). */
+  description?: null | string
 }
 
 export const $projectDialog = atom<null | ProjectDialogState>(null)
@@ -1629,6 +1631,17 @@ export function openProjectRename(project: { id: string; name: string }): void {
 
 export function openProjectAddFolder(project: { id: string; name: string }): void {
   $projectDialog.set({ mode: 'add-folder', name: project.name, projectId: project.id })
+}
+
+/** Open the project's context note for explicit editing. The current note rides the dialog
+ *  state (resolved from the cached row here), so the dialog stays a dumb form. */
+export function openProjectContext(project: { id: string; name: string }): void {
+  $projectDialog.set({
+    description: $projects.get().find(proj => proj.id === project.id)?.description ?? null,
+    mode: 'edit-context',
+    name: project.name,
+    projectId: project.id
+  })
 }
 
 export function closeProjectDialog(): void {

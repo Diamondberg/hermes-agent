@@ -8,6 +8,9 @@ export interface SidebarProjectsTranslations {
   createTitle: string
   createDesc: string
   renameTitle: string
+  contextTitle: string
+  contextDesc: string
+  contextPlaceholder: string
   addFolderTitle: string
   namePlaceholder: string
   foldersLabel: string
@@ -23,6 +26,7 @@ export interface SidebarProjectsTranslations {
   create: string
   menu: string
   menuRename: string
+  menuContext: string
   menuAppearance: string
   noColor: string
   defaultIcon: string

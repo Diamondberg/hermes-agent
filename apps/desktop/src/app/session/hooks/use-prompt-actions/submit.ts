@@ -65,6 +65,7 @@ import {
   removePreparedSubmission,
   writePreparedSubmission
 } from './prepared-submissions'
+import { resolveProjectContextInjection, withProjectContext } from './project-context-injection'
 import { registerRecoveredRuntime, singleFlightSessionResume, takeRecoveredRuntime } from './single-flight-resume'
 import { captureSubmissionDestination, destinationAfterCreate, sameAuthorityPublishedOwner } from './submission-destination'
 import {
@@ -1317,7 +1318,13 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
         return createdId
       }
 
+      // A genuine new-chat draft carries the project's context note on its first turn.
+      // Resolved BEFORE createSessionForSubmit: the resolution reads the draft state
+      // (portal arm, project scope, workspace target) before the new chat's view moves.
+      let projectContextNote = ''
+
       if (!sessionId) {
+        projectContextNote = resolveProjectContextInjection()
         const createdRuntimeId = await createSessionForSubmit()
 
         if (createdRuntimeId === false) {
@@ -1362,7 +1369,11 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
         // in the gateway's workspace; an image's resend source becomes its staged copy).
         attachmentRefs = sentAttachmentRefs(syncedAttachments, true)
         rewriteOptimistic(liveSessionId, syncedAttachments)
-        const text = retained?.text ?? buildContextText(syncedAttachments)
+        // The first turn of a new project chat carries the project's context note ahead of
+        // the user's text; the optimistic bubble and the user's words stay untouched. A retry
+        // reuses its journaled text verbatim — that text was already wrapped once at prepare
+        // time, so wrapping it again would stack two note blocks.
+        const text = retained?.text ?? withProjectContext(buildContextText(syncedAttachments), projectContextNote)
 
         // No pre-send stale-transcript guard (removed on main, fcfc5c66ede):
         // windows on one backend share the live session and turns are
