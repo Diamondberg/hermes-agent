@@ -1602,6 +1602,7 @@ export interface ProjectDialogState {
   name?: string
   /** The current context note, resolved by the opener from the project row (edit-context only). */
   description?: null | string
+  saveContext?: (description: string) => Promise<void>
 }
 
 export const $projectDialog = atom<null | ProjectDialogState>(null)
@@ -1635,12 +1636,18 @@ export function openProjectAddFolder(project: { id: string; name: string }): voi
 
 /** Open the project's context note for explicit editing. The current note rides the dialog
  *  state (resolved from the cached row here), so the dialog stays a dumb form. */
-export function openProjectContext(project: { id: string; name: string }): void {
+export function openProjectContext(
+  project: { id: string; name: string },
+  scoped?: { description?: null | string; save: (description: string) => Promise<void> }
+): void {
   $projectDialog.set({
-    description: $projects.get().find(proj => proj.id === project.id)?.description ?? null,
+    description: scoped
+      ? (scoped.description ?? null)
+      : ($projects.get().find(proj => proj.id === project.id)?.description ?? null),
     mode: 'edit-context',
     name: project.name,
-    projectId: project.id
+    projectId: project.id,
+    ...(scoped ? { saveContext: scoped.save } : {})
   })
 }
 

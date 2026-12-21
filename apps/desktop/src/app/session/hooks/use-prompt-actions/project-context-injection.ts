@@ -6,11 +6,15 @@
 // The note is user-authored reference data: injected verbatim inside labelled tags, never
 // auto-summarized, never silently overwritten, and the user's own prompt text is untouched.
 
-import { resolveFreshDraftCwd } from '@/store/fresh-draft-cwd'
-import { $pendingPortalProjectForNewChat } from '@/store/portal-projects'
+import { NO_PROJECT_ID } from '@/app/chat/sidebar/projects/workspace-groups'
+import { agentSidebarKey, type AgentSidebarOwner } from '@/store/agent-sidebar-preferences'
+import { clearPendingProjectContext, pendingProjectContext, resolveFreshDraftCwd } from '@/store/fresh-draft-cwd'
+import { $pendingPortalProjectForNewChat, $portalAgentProjects, agentPortalProjectsFor } from '@/store/portal-projects'
 import { projectForCwd } from '@/store/project-cwd-match'
+import { $projectScope } from '@/store/project-scope'
 import { $projectTree } from '@/store/project-tree'
 import { $projects } from '@/store/projects'
+import { $newChatWorkspaceTarget } from '@/store/session'
 
 export const PROJECT_CONTEXT_TAG = 'project-context'
 
@@ -30,24 +34,43 @@ export function formatProjectContextInjection(note: null | string | undefined): 
   return `<${PROJECT_CONTEXT_TAG}>\n${bounded}\n</${PROJECT_CONTEXT_TAG}>`
 }
 
-/** The project note a draft's first send should carry, or '' when no note applies.
- *  Resolution ladder: a portal-armed new chat on a projects.db-backed project resolves by
- *  project id; everything else (classic project drafts, portal drafts without a db row)
- *  resolves through the fresh-draft cwd against the declared project folders. */
+export function hasExplicitHomeTarget(): boolean {
+  const target = $newChatWorkspaceTarget.get()
+
+  return target === null || (target === undefined && $projectScope.get() === NO_PROJECT_ID)
+}
+
+/** Folder drafts resolve by cwd. Explicit projects resolve after session creation. */
 export function resolveProjectContextInjection(): string {
-  const pending = $pendingPortalProjectForNewChat.get()
-  let note: null | string | undefined
-  if (pending?.backend) {
-    note = $projects.get().find(project => project.id === pending.projectId)?.description
+  if ($pendingPortalProjectForNewChat.get()?.backend) {
+    return ''
   }
-  if (note === undefined || note === null) {
-    const cwd = resolveFreshDraftCwd()
-    const project = cwd ? projectForCwd($projectTree.get(), cwd) : null
-    if (project?.id) {
-      note = $projects.get().find(candidate => candidate.id === project.id)?.description
-    }
+
+  const cwd = resolveFreshDraftCwd()
+  const project = cwd ? projectForCwd($projectTree.get(), cwd) : null
+
+  return formatProjectContextInjection(
+    project ? $projects.get().find(candidate => candidate.id === project.id)?.description : undefined
+  )
+}
+
+function matchingPendingProjectContext(storedId: string, destination: AgentSidebarOwner) {
+  const draft = pendingProjectContext(storedId)
+
+  return draft && agentSidebarKey(draft.owner) === agentSidebarKey(destination) ? draft : undefined
+}
+
+export function resolvePendingProjectContext(storedId: string, destination: AgentSidebarOwner): string {
+  const draft = matchingPendingProjectContext(storedId, destination)
+  const projects = draft ? agentPortalProjectsFor($portalAgentProjects.get(), draft.owner).projects : []
+
+  return formatProjectContextInjection(projects.find(project => project.id === draft?.projectId)?.description)
+}
+
+export function finishPendingProjectContext(storedId: string, destination: AgentSidebarOwner): void {
+  if (matchingPendingProjectContext(storedId, destination)) {
+    clearPendingProjectContext(storedId)
   }
-  return formatProjectContextInjection(note)
 }
 
 /** Prepend the project note block to the first message of a new chat, keeping the user's

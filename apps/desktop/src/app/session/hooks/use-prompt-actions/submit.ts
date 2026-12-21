@@ -65,9 +65,19 @@ import {
   removePreparedSubmission,
   writePreparedSubmission
 } from './prepared-submissions'
-import { resolveProjectContextInjection, withProjectContext } from './project-context-injection'
+import {
+  finishPendingProjectContext,
+  hasExplicitHomeTarget,
+  resolvePendingProjectContext,
+  resolveProjectContextInjection,
+  withProjectContext
+} from './project-context-injection'
 import { registerRecoveredRuntime, singleFlightSessionResume, takeRecoveredRuntime } from './single-flight-resume'
-import { captureSubmissionDestination, destinationAfterCreate, sameAuthorityPublishedOwner } from './submission-destination'
+import {
+  captureSubmissionDestination,
+  destinationAfterCreate,
+  sameAuthorityPublishedOwner
+} from './submission-destination'
 import {
   acquireSubmitInFlight,
   agentOnlyTextParam,
@@ -1321,9 +1331,11 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
       // A genuine new-chat draft carries the project's context note on its first turn.
       // Resolved BEFORE createSessionForSubmit: the resolution reads the draft state
       // (portal arm, project scope, workspace target) before the new chat's view moves.
-      let projectContextNote = ''
+      let contextStoredId = sessionId ? (targetStoredSessionId ?? startingStoredSessionId) : null
+      let projectContextNote = contextStoredId ? resolvePendingProjectContext(contextStoredId, destination.source) : ''
 
       if (!sessionId) {
+        const home = hasExplicitHomeTarget()
         projectContextNote = resolveProjectContextInjection()
         const createdRuntimeId = await createSessionForSubmit()
 
@@ -1333,6 +1345,10 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
 
         sessionId = createdRuntimeId
         destination = destinationAfterCreate(destination, targetStoredSessionId ?? sessionId, ambientRequestGateway)
+        contextStoredId = targetStoredSessionId
+        if (contextStoredId && !home) {
+          projectContextNote = resolvePendingProjectContext(contextStoredId, destination.source) || projectContextNote
+        }
         requestGateway = destination.requestGateway
       }
 
@@ -1641,6 +1657,9 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
 
           acceptedRuntimeSessionId = receiptSessionId
           acceptedByServer = true
+          if (contextStoredId) {
+            finishPendingProjectContext(contextStoredId, destination.source)
+          }
           showAcceptedInterrupt(result, receiptSessionId, targetStoredSessionId, updateSessionState, seedTurn)
           noteAcceptedPromptSubmit(receiptSessionId)
         } catch (firstErr) {

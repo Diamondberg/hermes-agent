@@ -171,7 +171,9 @@ export function ProjectDialog() {
     // save. Emptying it is a valid save (clears the note); the bound matches the
     // injection cap so the dialog can never store what the injector would cut.
     if (mode === 'edit-context' && projectId) {
-      await runSubmit(() => updateProject(projectId, { description: note.trim() }))
+      const description = note.trim()
+      const saveContext = state?.saveContext
+      await runSubmit(() => (saveContext ? saveContext(description) : updateProject(projectId, { description })))
 
       return
     }
@@ -255,6 +257,7 @@ export function ProjectDialog() {
 
         {mode === 'edit-context' && (
           <Textarea
+            aria-label={p.contextTitle}
             className="min-h-28 text-[0.8125rem]"
             disabled={submitting}
             maxLength={PROJECT_CONTEXT_MAX_CHARS}

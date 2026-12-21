@@ -13,6 +13,9 @@ vi.mock('@/i18n', () => ({
       sidebar: {
         projects: {
           addFolder: 'Add folder',
+          contextDesc: 'Context for new chats',
+          contextPlaceholder: 'Project notes',
+          contextTitle: 'Project context',
           create: 'Create',
           createDesc: 'Create a new project',
           createFailed: 'Failed to create project',
@@ -46,7 +49,13 @@ const { $newProjectDropPlacement, $projectDialog, addProjectFolders, createProje
     return {
       // Where a "New project" DRAG armed its drop (null = plain click).
       $newProjectDropPlacement: atom<{ anchor: string; before?: null | string; dir: string } | null>(null),
-      $projectDialog: atom<{ mode: 'create' | 'rename' | 'add-folder'; name?: string; projectId?: string } | null>({
+      $projectDialog: atom<{
+        description?: string
+        mode: 'create' | 'rename' | 'add-folder' | 'edit-context'
+        name?: string
+        projectId?: string
+        saveContext?: (description: string) => Promise<void>
+      } | null>({
         mode: 'create'
       }),
       addProjectFolders: vi.fn(),
@@ -213,4 +222,22 @@ describe('ProjectDialog add-folder mode (#68741)', () => {
     expect(addProjectFolders).not.toHaveBeenCalled()
     expect(closeProjectDialog).not.toHaveBeenCalled()
   })
+})
+
+it('clears the existing project note through the shared editor', async () => {
+  const saveContext = vi.fn(async () => {})
+  $projectDialog.set({ description: 'Old notes', mode: 'edit-context', projectId: 'project', saveContext })
+
+  try {
+    render(<ProjectDialog />)
+
+    const note = screen.getByRole('textbox', { name: 'Project context' })
+    expect((note as HTMLTextAreaElement).value).toBe('Old notes')
+    fireEvent.change(note, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(saveContext).toHaveBeenCalledWith(''))
+  } finally {
+    cleanup()
+    $projectDialog.set(null)
+  }
 })

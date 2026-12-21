@@ -11,6 +11,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NO_PROJECT_ID, type SidebarProjectTree } from '@/app/chat/sidebar/projects/workspace-groups'
 import { en } from '@/i18n/en'
 import { createClientSessionState } from '@/lib/chat-runtime'
+import { clearPendingProjectContext, notePendingProjectContext } from '@/store/fresh-draft-cwd'
+import { mergeBackendPortalProjects } from '@/store/portal-projects'
 import { $pendingPortalProjectForNewChat, armPortalProjectNewChat } from '@/store/portal-projects'
 import { $activeGatewayProfile } from '@/store/profile'
 import { $projectScope, ALL_PROJECTS } from '@/store/project-scope'
@@ -98,20 +100,16 @@ it('resolves each of two project drafts to its own note', () => {
   expect(resolveProjectContextInjection()).toBe(noteBlock('Alpha rules'))
 })
 
-it('resolves a portal-armed backend draft by project id', () => {
-  $projects.set([projectRow('proj-alpha', 'Alpha rules')])
-  armPortalProjectNewChat(OWNER, 'proj-alpha', [], null, { backend: true })
-
-  expect(resolveProjectContextInjection()).toBe(noteBlock('Alpha rules'))
-})
-
-it('falls back to the draft cwd when the portal project has no note row', () => {
-  $projects.set([projectRow('proj-alpha', 'Alpha rules')])
-  $projectTree.set([treeProject('proj-alpha', ['/work/alpha'])])
-  armPortalProjectNewChat(OWNER, 'proj-alpha', [], null, { backend: true })
+it('never falls back to another project folder for an explicit backend draft', () => {
+  $projects.set([projectRow('proj-alpha', 'Alpha rules'), projectRow('proj-beta', null)])
+  $projectTree.set([treeProject('proj-alpha', ['/work/alpha']), treeProject('proj-beta', ['/work/alpha/nested'])])
+  armPortalProjectNewChat(OWNER, 'proj-beta', [], null, { backend: true })
   $newChatWorkspaceTarget.set('/work/alpha')
 
-  expect(resolveProjectContextInjection()).toBe(noteBlock('Alpha rules'))
+  expect(resolveProjectContextInjection()).toBe('')
+
+  $projects.set([projectRow('proj-alpha', 'Alpha rules')])
+  expect(resolveProjectContextInjection()).toBe('')
 })
 
 it('resolves a portal draft without a db row through the cwd', () => {
@@ -185,11 +183,15 @@ interface ChatRefs {
   clock: { now: number }
 }
 
-function chatSubmit(options?: { activeSessionId?: null | string; failFirstSubmit?: boolean }) {
+function chatSubmit(options?: {
+  activeSessionId?: null | string
+  failFirstSubmit?: boolean
+  createdProjectId?: string
+}) {
   const states = new Map<string, ClientSessionState>()
   const refs: ChatRefs = {
     activeSessionIdRef: { current: options?.activeSessionId ?? null },
-    selectedStoredSessionIdRef: { current: null },
+    selectedStoredSessionIdRef: { current: options?.activeSessionId === 'rt-new' ? 'stored-new' : null },
     routeToken: { current: 'new-route' },
     states,
     clock: { now: ENTER }
@@ -378,4 +380,53 @@ it('retries a lost first send of a project chat with the note exactly once', asy
   const retryText = (submitted[1][1] as { text?: string } | undefined)?.text
   expect(retryText).toBe(`${noteBlock('Alpha rules')}\n\nfirst message`)
   expect(retryText?.match(/<project-context>/g)).toHaveLength(1)
+})
+
+it('adds the right note to a pre-created project tab once', async () => {
+  const otherOwner = { connectionId: 'other', profile: 'default' }
+  mergeBackendPortalProjects(OWNER, [{ description: 'Tab rules', id: 'shared-id', name: 'Local project' }])
+  mergeBackendPortalProjects(otherOwner, [{ description: 'Other rules', id: 'shared-id', name: 'Other project' }])
+  notePendingProjectContext('stored-new', OWNER, 'shared-id')
+
+  try {
+    const tab = chatSubmit({ activeSessionId: 'rt-new' })
+    await act(async () => {
+      expect(await tab.send()).toBe(true)
+    })
+    expect(tab.wireText()).toBe(noteBlock('Tab rules') + '\n\nfirst message')
+    expect(tab.createBackendSessionForSend).not.toHaveBeenCalled()
+
+    const next = chatSubmit({ activeSessionId: 'rt-new' })
+    await act(async () => {
+      expect(await next.send('second message')).toBe(true)
+    })
+    expect(next.wireText()).toBe('second message')
+  } finally {
+    clearPendingProjectContext('stored-new')
+  }
+})
+
+it('uses the confirmed project for a new Portal chat and skips a stale project on Home', async () => {
+  mergeBackendPortalProjects(OWNER, [{ description: 'Portal rules', id: 'project-portal', name: 'Portal' }])
+  $projects.set([projectRow('proj-alpha', 'Folder rules')])
+  $projectTree.set([treeProject('proj-alpha', ['/work/alpha'])])
+  armPortalProjectNewChat(OWNER, 'project-portal', [], null, { backend: true })
+  $newChatWorkspaceTarget.set('/work/alpha')
+
+  try {
+    const inside = chatSubmit({ createdProjectId: 'project-portal' })
+    await act(async () => {
+      expect(await inside.send()).toBe(true)
+    })
+    expect(inside.wireText()).toBe(noteBlock('Portal rules') + '\n\nfirst message')
+
+    $newChatWorkspaceTarget.set(null)
+    const home = chatSubmit({ createdProjectId: 'project-portal' })
+    await act(async () => {
+      expect(await home.send()).toBe(true)
+    })
+    expect(home.wireText()).toBe('first message')
+  } finally {
+    clearPendingProjectContext('stored-new')
+  }
 })
