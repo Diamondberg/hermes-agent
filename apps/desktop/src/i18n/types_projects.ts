@@ -11,6 +11,16 @@ export interface SidebarProjectsTranslations {
   contextTitle: string
   contextDesc: string
   contextPlaceholder: string
+  sourcesLabel: string
+  sourcesHint: string
+  addFiles: string
+  addFilesFailed: string
+  addLink: string
+  addLinkConfirm: string
+  linkPlaceholder: string
+  linkInvalid: string
+  noSources: string
+  removeSource: string
   addFolderTitle: string
   namePlaceholder: string
   foldersLabel: string

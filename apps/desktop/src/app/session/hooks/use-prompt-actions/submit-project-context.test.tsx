@@ -16,6 +16,7 @@ import { mergeBackendPortalProjects } from '@/store/portal-projects'
 import { $pendingPortalProjectForNewChat, armPortalProjectNewChat } from '@/store/portal-projects'
 import { $activeGatewayProfile } from '@/store/profile'
 import { $projectScope, ALL_PROJECTS } from '@/store/project-scope'
+import { $projectSources, setProjectSources } from '@/store/project-sources'
 import { $projectTree } from '@/store/project-tree'
 import { $projects } from '@/store/projects'
 import { $connection, $currentCwd, $newChatWorkspaceTarget, $sessions, $turnStartedAt } from '@/store/session'
@@ -220,6 +221,11 @@ function chatSubmit(options?: {
       refs.selectedStoredSessionIdRef.current = 'stored-new'
       refs.states.set('rt-new', createClientSessionState('stored-new'))
 
+      // The real create records context for the confirmed backend project.
+      if (options?.createdProjectId) {
+        notePendingProjectContext('stored-new', OWNER, options.createdProjectId)
+      }
+
       if (overrides?.holdViewPublish) {
         overrides.holdViewPublish(() => {
           overrides.onRuntimeCreated?.('rt-new', 'stored-new')
@@ -407,6 +413,11 @@ it('adds the right note to a pre-created project tab once', async () => {
 })
 
 it('uses the confirmed project for a new Portal chat and skips a stale project on Home', async () => {
+  setProjectSources('project-portal', [
+    { kind: 'file', path: '/work/estimate.xlsx' },
+    { kind: 'link', url: 'https://github.com/example/project' }
+  ], OWNER)
+  setProjectSources('project-portal', [{ kind: 'file', path: '/work/other-owner.txt' }], { connectionId: 'other', profile: 'default' })
   mergeBackendPortalProjects(OWNER, [{ description: 'Portal rules', id: 'project-portal', name: 'Portal' }])
   $projects.set([projectRow('proj-alpha', 'Folder rules')])
   $projectTree.set([treeProject('proj-alpha', ['/work/alpha'])])
@@ -418,7 +429,12 @@ it('uses the confirmed project for a new Portal chat and skips a stale project o
     await act(async () => {
       expect(await inside.send()).toBe(true)
     })
-    expect(inside.wireText()).toBe(noteBlock('Portal rules') + '\n\nfirst message')
+    expect(inside.wireText()).toContain(noteBlock('Portal rules'))
+    expect(inside.wireText()).toContain('<project-sources>')
+    expect(inside.wireText()).toContain('/work/estimate.xlsx')
+    expect(inside.wireText()).toContain('https://github.com/example/project')
+    expect(inside.wireText()).not.toContain('/work/other-owner.txt')
+    expect(inside.wireText()?.endsWith('\n\nfirst message')).toBe(true)
 
     $newChatWorkspaceTarget.set(null)
     const home = chatSubmit({ createdProjectId: 'project-portal' })
@@ -427,6 +443,7 @@ it('uses the confirmed project for a new Portal chat and skips a stale project o
     })
     expect(home.wireText()).toBe('first message')
   } finally {
+    $projectSources.set({})
     clearPendingProjectContext('stored-new')
   }
 })

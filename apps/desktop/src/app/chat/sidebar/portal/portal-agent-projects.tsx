@@ -214,6 +214,7 @@ function PortalProjectMenuItems({
           onSelect={() =>
             openProjectContext(project, {
               description: project.description,
+              owner,
               save: description => updatePortalProjectContext(owner, project, description)
             })
           }

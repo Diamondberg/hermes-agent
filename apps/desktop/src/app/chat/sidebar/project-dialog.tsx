@@ -23,6 +23,14 @@ import { type ProjectIdeaTemplate, randomIdeaTemplates } from '@/lib/project-ide
 import { cn } from '@/lib/utils'
 import { notifyError } from '@/store/notifications'
 import {
+  normalizeProjectLinkUrl,
+  pickProjectSourceFiles,
+  projectSourceLabel,
+  projectSourcesFor,
+  setProjectSources,
+  type ProjectSource
+} from '@/store/project-sources'
+import {
   $newProjectDropPlacement,
   $projectDialog,
   addProjectFolders,
@@ -50,6 +58,9 @@ export function ProjectDialog() {
 
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
+  const [sources, setSources] = useState<ProjectSource[]>([])
+  const [linkDraft, setLinkDraft] = useState<string | null>(null)
+  const [linkInvalid, setLinkInvalid] = useState(false)
   const [folders, setFolders] = useState<string[]>([])
   const [idea, setIdea] = useState('')
   const [templates, setTemplates] = useState<ProjectIdeaTemplate[]>([])
@@ -78,6 +89,15 @@ export function ProjectDialog() {
     if (open) {
       setName(state?.name ?? '')
       setNote(state?.description ?? '')
+      // The sources list is the project's committed record at open time; the
+      // dialog edits a draft of it and commits on the same explicit save as
+      // the note, so a cancel leaves the stored list untouched. Portal
+      // projects commit under the opening owner's scope.
+      setSources(
+        mode === 'edit-context' && state?.projectId ? projectSourcesFor(state.projectId, state.owner) : []
+      )
+      setLinkDraft(null)
+      setLinkInvalid(false)
       setFolders([])
       setIdea('')
       setTemplates(randomIdeaTemplates())
@@ -90,7 +110,7 @@ export function ProjectDialog() {
         window.setTimeout(() => nameRef.current?.select(), 0)
       }
     }
-  }, [open, mode, state?.name, state?.description])
+  }, [open, mode, state?.name, state?.description, state?.projectId, state?.owner])
 
   const onOpenChange = (next: boolean) => {
     if (!next) {
@@ -155,6 +175,48 @@ export function ProjectDialog() {
     }
   }
 
+  // Sources intake mirrors the folder pick: one multi-select dialog, absolute
+  // paths, deduped against what the draft already holds.
+  const pickSourceFiles = async () => {
+    try {
+      const picked = (await pickProjectSourceFiles()).filter(Boolean)
+
+      if (!picked.length || $projectDialog.get() !== state) {
+        return
+      }
+
+      setSources(prev => [
+        ...prev,
+        ...picked
+          .filter(path => !prev.some(source => source.kind === 'file' && source.path === path))
+          .map(path => ({ kind: 'file', path }) as ProjectSource)
+      ])
+    } catch (err) {
+      notifyError(err, p.addFilesFailed)
+    }
+  }
+
+  // Links validate at intake: ordinary http(s) URLs (GitHub, Drive, anything
+  // reachable) pass; credentials-in-URL and other schemes are refused here, so
+  // a source record can never carry them.
+  const addLink = () => {
+    const url = linkDraft === null ? null : normalizeProjectLinkUrl(linkDraft)
+
+    if (!url) {
+      setLinkInvalid(true)
+
+      return
+    }
+
+    setSources(prev =>
+      prev.some(source => source.kind === 'link' && source.url === url)
+        ? prev
+        : [...prev, { kind: 'link', url } as ProjectSource]
+    )
+    setLinkDraft(null)
+    setLinkInvalid(false)
+  }
+
   const submit = async () => {
     const trimmed = name.trim()
     const projectId = state?.projectId
@@ -170,10 +232,16 @@ export function ProjectDialog() {
     // The context note is user-authored: it is written ONLY here, on an explicit
     // save. Emptying it is a valid save (clears the note); the bound matches the
     // injection cap so the dialog can never store what the injector would cut.
+    // The sources draft commits on the same beat, AFTER the note write succeeds:
+    // a failed note save keeps the dialog open with both drafts intact.
     if (mode === 'edit-context' && projectId) {
       const description = note.trim()
       const saveContext = state?.saveContext
-      await runSubmit(() => (saveContext ? saveContext(description) : updateProject(projectId, { description })))
+      const committedSources = sources
+      await runSubmit(async () => {
+        await (saveContext ? saveContext(description) : updateProject(projectId, { description }))
+        setProjectSources(projectId, committedSources, state?.owner)
+      })
 
       return
     }
@@ -266,6 +334,115 @@ export function ProjectDialog() {
             ref={noteRef}
             value={note}
           />
+        )}
+
+        {mode === 'edit-context' && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[0.6875rem] font-medium text-(--ui-text-tertiary)">{p.sourcesLabel}</span>
+            <span className="text-[0.6875rem] text-(--ui-text-quaternary)">{p.sourcesHint}</span>
+            {sources.length === 0 ? (
+              <span className="text-[0.75rem] text-(--ui-text-quaternary)">{p.noSources}</span>
+            ) : (
+              <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto">
+                {sources.map((source, index) => (
+                  <li
+                    className="flex items-center gap-2 rounded-md bg-(--ui-control-hover-background) px-2 py-1 text-[0.75rem]"
+                    key={`${source.kind}:${index}`}
+                  >
+                    <Codicon
+                      className="shrink-0 text-(--ui-text-tertiary)"
+                      name={source.kind === 'file' ? 'file' : 'link'}
+                      size="0.75rem"
+                    />
+                    <span className="min-w-0 flex-1 truncate" title={source.kind === 'file' ? source.path : source.url}>
+                      {projectSourceLabel(source)}
+                    </span>
+                    <Tip label={p.removeSource}>
+                      <Button
+                        aria-label={p.removeSource}
+                        className="size-5 shrink-0 text-(--ui-text-quaternary) hover:text-foreground"
+                        disabled={submitting}
+                        onClick={() => setSources(prev => prev.filter((_, rowIndex) => rowIndex !== index))}
+                        size="icon-xs"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <Codicon name="close" size="0.75rem" />
+                      </Button>
+                    </Tip>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex flex-wrap items-center gap-1">
+              <Button
+                className="self-start"
+                disabled={submitting}
+                onClick={() => void pickSourceFiles()}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <Codicon name="add" size="0.75rem" />
+                {p.addFiles}
+              </Button>
+              <Button
+                className="self-start"
+                disabled={submitting}
+                onClick={() => {
+                  setLinkDraft(prev => (prev === null ? '' : null))
+                  setLinkInvalid(false)
+                }}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <Codicon name="add" size="0.75rem" />
+                {p.addLink}
+              </Button>
+            </div>
+            {linkDraft !== null && (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    aria-label={p.addLink}
+                    autoFocus
+                    className="h-7 flex-1 text-[0.75rem]"
+                    disabled={submitting}
+                    onChange={event => {
+                      setLinkDraft(event.target.value)
+                      setLinkInvalid(false)
+                    }}
+                    onKeyDown={event => {
+                      if (isSubmitEnter(event)) {
+                        event.preventDefault()
+                        addLink()
+                      }
+                    }}
+                    placeholder={p.linkPlaceholder}
+                    value={linkDraft}
+                  />
+                  <Tip label={p.addLinkConfirm}>
+                    <Button
+                      aria-label={p.addLinkConfirm}
+                      className="size-6 shrink-0"
+                      disabled={submitting}
+                      onClick={addLink}
+                      size="icon-xs"
+                      type="button"
+                    >
+                      <Codicon name="check" size="0.75rem" />
+                    </Button>
+                  </Tip>
+                </div>
+                {linkInvalid && (
+                  <p className="text-[0.6875rem] text-destructive" role="alert">
+                    {p.linkInvalid}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
         {mode === 'create' && (

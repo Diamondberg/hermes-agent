@@ -14,6 +14,7 @@ import { projectForCwd } from '@/store/project-cwd-match'
 import { $projectScope } from '@/store/project-scope'
 import { $projectTree } from '@/store/project-tree'
 import { $projects } from '@/store/projects'
+import { formatProjectSourcesIndex, projectSourcesFor, type ProjectSource } from '@/store/project-sources'
 import { $newChatWorkspaceTarget } from '@/store/session'
 
 export const PROJECT_CONTEXT_TAG = 'project-context'
@@ -21,17 +22,23 @@ export const PROJECT_CONTEXT_TAG = 'project-context'
 // A pasted transcript must not balloon every future prompt of the project.
 export const PROJECT_CONTEXT_MAX_CHARS = 8_000
 
-/** Format a note for injection. Empty or whitespace-only notes inject nothing. */
-export function formatProjectContextInjection(note: null | string | undefined): string {
+/** Format the note and the project's source index for injection. Empty or
+ *  whitespace-only notes and empty source lists inject nothing; a project with
+ *  only sources still hands off its index. */
+export function formatProjectContextInjection(note: null | string | undefined, sources: ProjectSource[] = []): string {
   const trimmed = (note ?? '').trim()
-  if (!trimmed) {
-    return ''
+  let noteBlock = ''
+
+  if (trimmed) {
+    const bounded =
+      trimmed.length > PROJECT_CONTEXT_MAX_CHARS
+        ? `${trimmed.slice(0, PROJECT_CONTEXT_MAX_CHARS).trimEnd()}\n…[truncated]`
+        : trimmed
+
+    noteBlock = `<${PROJECT_CONTEXT_TAG}>\n${bounded}\n</${PROJECT_CONTEXT_TAG}>`
   }
-  const bounded =
-    trimmed.length > PROJECT_CONTEXT_MAX_CHARS
-      ? `${trimmed.slice(0, PROJECT_CONTEXT_MAX_CHARS).trimEnd()}\n…[truncated]`
-      : trimmed
-  return `<${PROJECT_CONTEXT_TAG}>\n${bounded}\n</${PROJECT_CONTEXT_TAG}>`
+
+  return [noteBlock, formatProjectSourcesIndex(sources)].filter(Boolean).join('\n\n')
 }
 
 export function hasExplicitHomeTarget(): boolean {
@@ -49,8 +56,13 @@ export function resolveProjectContextInjection(): string {
   const cwd = resolveFreshDraftCwd()
   const project = cwd ? projectForCwd($projectTree.get(), cwd) : null
 
+  if (!project) {
+    return ''
+  }
+
   return formatProjectContextInjection(
-    project ? $projects.get().find(candidate => candidate.id === project.id)?.description : undefined
+    $projects.get().find(candidate => candidate.id === project.id)?.description,
+    projectSourcesFor(project.id)
   )
 }
 
@@ -63,8 +75,12 @@ function matchingPendingProjectContext(storedId: string, destination: AgentSideb
 export function resolvePendingProjectContext(storedId: string, destination: AgentSidebarOwner): string {
   const draft = matchingPendingProjectContext(storedId, destination)
   const projects = draft ? agentPortalProjectsFor($portalAgentProjects.get(), draft.owner).projects : []
+  const project = draft ? projects.find(candidate => candidate.id === draft.projectId) : undefined
 
-  return formatProjectContextInjection(projects.find(project => project.id === draft?.projectId)?.description)
+  return formatProjectContextInjection(
+    project?.description,
+    project && draft ? projectSourcesFor(project.id, draft.owner) : []
+  )
 }
 
 export function finishPendingProjectContext(storedId: string, destination: AgentSidebarOwner): void {

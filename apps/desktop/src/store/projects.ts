@@ -17,6 +17,7 @@ import { isDesktopFsRemoteMode, writeDesktopFileText } from '@/lib/desktop-fs'
 import { desktopGit, desktopGitFor, type GitOwnerRoute, scanRemoteWorkspaceRepos } from '@/lib/desktop-git'
 import { isMissingRestEndpoint, isMissingRpcMethod } from '@/lib/gateway-rpc'
 import { stampRowsWithOwningConnection } from '@/lib/session-owner-stamp'
+import type { AgentSidebarOwner } from '@/store/agent-sidebar-preferences'
 import { nextDeltaFenceTick, recordDeltaRefreshCommit } from '@/store/delta-refresh-watermarks'
 import { revealFile } from '@/store/file-actions'
 import {
@@ -1603,6 +1604,9 @@ export interface ProjectDialogState {
   /** The current context note, resolved by the opener from the project row (edit-context only). */
   description?: null | string
   saveContext?: (description: string) => Promise<void>
+  /** The agent owner whose sidebar opened the dialog (portal projects only):
+   *  the context sources commit under this owner's scope. */
+  owner?: AgentSidebarOwner
 }
 
 export const $projectDialog = atom<null | ProjectDialogState>(null)
@@ -1638,7 +1642,7 @@ export function openProjectAddFolder(project: { id: string; name: string }): voi
  *  state (resolved from the cached row here), so the dialog stays a dumb form. */
 export function openProjectContext(
   project: { id: string; name: string },
-  scoped?: { description?: null | string; save: (description: string) => Promise<void> }
+  scoped?: { description?: null | string; owner?: AgentSidebarOwner; save: (description: string) => Promise<void> }
 ): void {
   $projectDialog.set({
     description: scoped
@@ -1647,6 +1651,7 @@ export function openProjectContext(
     mode: 'edit-context',
     name: project.name,
     projectId: project.id,
+    ...(scoped?.owner ? { owner: scoped.owner } : {}),
     ...(scoped ? { saveContext: scoped.save } : {})
   })
 }
