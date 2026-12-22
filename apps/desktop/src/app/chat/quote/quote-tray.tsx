@@ -5,20 +5,26 @@
  *
  * Every row shows the fragment, its OWN comment field, and a remove button.
  * The tray never touches the composer draft: quotes are folded into the
- * outgoing message by the `quote:compose` middleware at send time, so adding
+ * outgoing message at send time, so adding
  * or removing rows here cannot disturb what the user has typed.
  */
 import { useStore } from '@nanostores/react'
+import { useContext } from 'react'
 
 import { COMPOSER_AREAS } from '@/app/chat/composer/contrib'
 import { registry } from '@/contrib'
 import { useI18n } from '@/i18n'
 import { XIcon } from '@/lib/icons'
 
-import { $quoteStack, removeQuote, setQuoteComment } from './quote-stack'
+import { createQuoteStack, QuoteStackContext } from './quote-stack'
 
 export function QuoteTray() {
-  const quotes = useStore($quoteStack)
+  const stack = useContext(QuoteStackContext)
+  return stack ? <QuoteTrayContent stack={stack} /> : null
+}
+
+function QuoteTrayContent({ stack }: { stack: ReturnType<typeof createQuoteStack> }) {
+  const quotes = useStore(stack.$quoteStack)
   const { t } = useI18n()
 
   if (quotes.length === 0) {
@@ -40,7 +46,7 @@ export function QuoteTray() {
             <input
               aria-label={t.quote.commentPlaceholder}
               className="mt-1 w-full rounded border border-(--ui-stroke-tertiary) bg-transparent px-1.5 py-0.5 text-(--ui-text-primary) outline-hidden placeholder:text-(--ui-text-tertiary) focus:border-(--ui-stroke-secondary)"
-              onChange={event => setQuoteComment(quote.id, event.target.value)}
+              onChange={event => stack.setQuoteComment(quote.id, event.target.value)}
               placeholder={t.quote.commentPlaceholder}
               value={quote.comment}
             />
@@ -48,7 +54,7 @@ export function QuoteTray() {
           <button
             aria-label={t.quote.remove}
             className="mt-0.5 shrink-0 rounded p-0.5 text-(--ui-text-tertiary) hover:text-(--ui-text-primary)"
-            onClick={() => removeQuote(quote.id)}
+            onClick={() => stack.removeQuote(quote.id)}
             type="button"
           >
             <XIcon className="size-3.5" />

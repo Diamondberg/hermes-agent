@@ -5,6 +5,7 @@ import type * as React from 'react'
 import { memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 
+import { createQuoteStack, QuoteStackContext } from '@/app/chat/quote/quote-stack'
 import { SelectionQuoteAction } from '@/app/chat/quote/selection-quote-action'
 import type { SubmitTextOptions } from '@/app/session/hooks/use-prompt-actions/utils'
 import { sessionShouldHaveTranscript } from '@/app/session/hooks/use-session-actions/utils'
@@ -664,6 +665,14 @@ const ChatViewContent = memo(function ChatViewContent({
 
   const threadKey = selectedSessionId || activeSessionId || (isRoutedSessionView ? location.pathname : 'new')
 
+  const [localQuoteStacks] = useState(() => new Map<string, ReturnType<typeof createQuoteStack>>())
+  const quoteKey = threadKey === 'new' ? freshDraftKey ?? threadKey : threadKey
+  let quoteStack = localQuoteStacks.get(quoteKey)
+  if (!quoteStack) {
+    quoteStack = createQuoteStack()
+    localQuoteStacks.set(quoteKey, quoteStack)
+  }
+
   const chatBarState = useChatBarState({
     activeGatewayProfile,
     activeSessionId,
@@ -734,6 +743,7 @@ const ChatViewContent = memo(function ChatViewContent({
           stalling to timeout. Sessionless prompts render in the window shell. */}
       <PromptOverlays sessionId={activeSessionId} />
 
+      <QuoteStackContext.Provider value={quoteStack}>
       <ChatRuntimeBoundary
         busy={busy}
         onCancel={haltRun}
@@ -820,6 +830,7 @@ const ChatViewContent = memo(function ChatViewContent({
           </FloatingComposerSurface>
         )}
       </ChatRuntimeBoundary>
+      </QuoteStackContext.Provider>
     </div>
   )
 })

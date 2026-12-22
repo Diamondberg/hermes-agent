@@ -1,20 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
-  $quoteStack,
-  addQuote,
-  clearQuoteStack,
+  createQuoteStack,
   composeQuotedMessage,
   formatBlockquote,
   formatQuoteEntry,
   type PendingQuote,
-  removeQuote,
-  selectionQuoteText,
-  setQuoteComment
+  selectionQuoteText
 } from './quote-stack'
 
+const { $quoteStack, addQuote, removeQuote, setQuoteComment } = createQuoteStack()
+
 afterEach(() => {
-  clearQuoteStack()
+  $quoteStack.set([])
 })
 
 function quote(overrides: Partial<PendingQuote> & Pick<PendingQuote, 'text'>): PendingQuote {

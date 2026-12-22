@@ -10,13 +10,13 @@
  * Each chat surface mounts one of these, scoped through `scopeRef`, so tiled
  * surfaces never double the button on the same selection.
  */
-import { type RefObject, useEffect, useState } from 'react'
+import { type RefObject, useContext, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { useI18n } from '@/i18n'
 import { QuoteIcon } from '@/lib/icons'
 
-import { addQuote, selectionQuoteText } from './quote-stack'
+import { QuoteStackContext, selectionQuoteText } from './quote-stack'
 
 const ASSISTANT_MESSAGE_SELECTOR = '[data-slot="aui_assistant-message-root"]'
 
@@ -45,6 +45,7 @@ function assistantMessageElement(node: null | Node): HTMLElement | null {
 
 export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | HTMLElement> }) {
   const { t } = useI18n()
+  const stack = useContext(QuoteStackContext)
   const [floating, setFloating] = useState<FloatingQuote | null>(null)
 
   useEffect(() => {
@@ -109,7 +110,7 @@ export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | 
       return
     }
 
-    addQuote(floating.messageId, floating.text)
+    stack?.addQuote(floating.messageId, floating.text)
     window.getSelection()?.removeAllRanges()
     setFloating(null)
   }
