@@ -26,7 +26,7 @@ import { $selectedStoredSessionId } from '@/store/session'
 import { _resetUserSessionOpenForTests } from '@/store/session-open-intent'
 import { $sessionTiles } from '@/store/session-states'
 import { $shellChoice } from '@/store/shell-variant'
-import { requestSimplifiedNewSession } from '@/store/simplified-new-session'
+import { requestSimplifiedNewProject, requestSimplifiedNewSession } from '@/store/simplified-new-session'
 import { stubResizeObserver } from '@/test/jsdom'
 import { makeSessionInfo } from '@/test/session-info'
 
@@ -77,6 +77,11 @@ it('opens New project for the same agent as the New session button', () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'New project' }))
 
+  expect($portalCreateProjectDialog.get()?.owner).toEqual({ connectionId: 'alpha', profile: 'research' })
+  $portalCreateProjectDialog.set(null)
+  act(() => {
+    expect(requestSimplifiedNewProject()).toBe(true)
+  })
   expect($portalCreateProjectDialog.get()?.owner).toEqual({ connectionId: 'alpha', profile: 'research' })
   expect(profile.newSessionInAgent).not.toHaveBeenCalled()
 })

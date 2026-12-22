@@ -19,7 +19,7 @@ import { $defaultProfileRoute } from '@/store/default-profile'
 import { recordAction } from '@/store/desktop-metrics'
 import { recordIaAction } from '@/store/ia-metrics'
 import { $bindings, bindingsFor } from '@/store/keybinds'
-import { clearPendingPortalProjectNewChat, openPortalCreateProjectDialog } from '@/store/portal-projects'
+import { $portalCreateProjectDialog, clearPendingPortalProjectNewChat, openPortalCreateProjectDialog } from '@/store/portal-projects'
 import { $activeGatewayProfile, $newChatRoute, $profiles } from '@/store/profile'
 import { knownSessionOwner } from '@/store/session'
 import { $focusedStoredSessionId } from '@/store/session-focus'
@@ -134,6 +134,7 @@ export function SimplifiedNewSession({
   })
   const bindings = useStore($bindings)
   const shortcut = bindingsFor('session.new', bindings)[0]
+  const projectShortcut = bindingsFor('workspace.newProject', bindings)[0]
   const [open, setOpen] = useState(false)
   const splitButton = useRef<HTMLDivElement>(null)
   const [pickerWidth, setPickerWidth] = useState<number>()
@@ -246,6 +247,16 @@ export function SimplifiedNewSession({
     }
   }
 
+  function requestNewProject(): boolean {
+    if (!showNewProject || !selected || $portalCreateProjectDialog.get()) {
+      return false
+    }
+
+    openPortalCreateProjectDialog({ agentLabel: selected.label, owner: agentOwner(selected) })
+    return true
+  }
+
+  const onProjectCommand = useEffectEvent(() => requestNewProject())
   const onCommand = useEffectEvent(() => {
     recordIaAction('ia.new_session.command')
 
@@ -255,7 +266,7 @@ export function SimplifiedNewSession({
   // The claim answers the shortcut: a row with no agent to start and no fresh-draft action of its own
   // (a picker-only mount) returns false, so `session.new` runs the shell's own draft instead of
   // swallowing the chord on a row the user cannot reach.
-  useEffect(() => claimSimplifiedNewSession(() => onCommand()), [])
+  useEffect(() => claimSimplifiedNewSession(() => onCommand(), () => onProjectCommand()), [])
 
   if (hidden) {
     return null
@@ -344,11 +355,12 @@ export function SimplifiedNewSession({
         <div className="portal-new-session">
           <Button
             className="portal-new-session-main"
-            onClick={() => openPortalCreateProjectDialog({ agentLabel: selected.label, owner: agentOwner(selected) })}
+            onClick={requestNewProject}
             variant="ghost"
           >
             <Codicon aria-hidden className="portal-new-session-icon" name="folder" />
             <span className="portal-new-session-label">{t.sidebar.projects.newButton}</span>
+            {projectShortcut && <KbdCombo aria-hidden className="portal-kbd" combo={projectShortcut} />}
           </Button>
         </div>
       )}
