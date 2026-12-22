@@ -4352,6 +4352,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       moreActions: string
       branchNewChat: string
       react: string
+      quote: string
       dismissError: string
       /** A reply paused for an automatic continuation (store/paused-replies.ts). */
       responseContinuing: string
@@ -4796,5 +4797,14 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       description: string
       toggle: (open: boolean) => string
     }
+  }
+
+  /** Quote annotations: stack selected fragments of assistant replies above
+   *  the composer, comment each one, and fold them into the outgoing message. */
+  quote: {
+    /** Placeholder for the per-quote comment field in the composer tray. */
+    commentPlaceholder: string
+    /** Aria-label of the button that drops one quote from the tray. */
+    remove: string
   }
 }

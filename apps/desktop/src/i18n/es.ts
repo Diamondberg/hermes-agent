@@ -5365,6 +5365,7 @@ export const esOverrides = {
       moreActions: 'Más acciones',
       branchNewChat: 'Ramificar en chat nuevo',
       react: 'Reaccionar',
+      quote: 'Citar',
       dismissError: 'Descartar error',
       responseContinuing: 'Continuando…',
       responseStopped: 'Respuesta detenida',
@@ -6090,6 +6091,11 @@ export const esOverrides = {
       description: 'Muestra la barra lateral móvil.',
       toggle: open => `${open ? 'Mostrar' : 'Ocultar'} barra lateral`
     }
+  },
+
+  quote: {
+    commentPlaceholder: 'Añadir un comentario…',
+    remove: 'Eliminar cita'
   }
 } satisfies TranslationOverrides
 

@@ -5390,6 +5390,7 @@ export const frOverrides = {
       moreActions: "Plus d'actions",
       branchNewChat: 'Créer une branche dans une nouvelle conversation',
       react: 'Réagir',
+      quote: 'Citer',
       dismissError: "Ignorer l'erreur",
       responseContinuing: 'Reprise en cours…',
       responseStopped: 'Réponse interrompue',
@@ -6115,6 +6116,11 @@ export const frOverrides = {
       description: 'Affiche la barre latérale mobile.',
       toggle: open => `${open ? 'Afficher' : 'Masquer'} la barre latérale`
     }
+  },
+
+  quote: {
+    commentPlaceholder: 'Ajouter un commentaire…',
+    remove: 'Supprimer la citation'
   }
 } satisfies TranslationOverrides
 

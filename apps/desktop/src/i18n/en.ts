@@ -4903,6 +4903,7 @@ export const en: Translations = {
       moreActions: 'More actions',
       branchNewChat: 'Branch in new chat',
       react: 'React',
+      quote: 'Quote',
       dismissError: 'Dismiss error',
       responseContinuing: 'Continuing…',
       responseStopped: 'Response stopped',
@@ -5386,5 +5387,10 @@ export const en: Translations = {
       description: 'Displays the mobile sidebar.',
       toggle: open => `${open ? 'Show' : 'Hide'} sidebar`
     }
+  },
+
+  quote: {
+    commentPlaceholder: 'Add a comment…',
+    remove: 'Remove quote'
   }
 }

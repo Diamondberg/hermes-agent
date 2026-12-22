@@ -4065,6 +4065,7 @@ export const ruOverrides = {
       moreActions: 'Ещё действия',
       branchNewChat: 'Ветка в новый чат',
       react: 'Реакция',
+      quote: 'Цитировать',
       dismissError: 'Скрыть ошибку',
       ...ruErrorCard,
       filesChanged: count => `${count} ${RU_PLURAL(count, 'файл изменён', 'файла изменено', 'файлов изменено')}`,
@@ -4442,6 +4443,11 @@ export const ruOverrides = {
       signIn: 'Войти',
       notNow: 'Не сейчас'
     }
+  },
+
+  quote: {
+    commentPlaceholder: 'Добавьте комментарий…',
+    remove: 'Удалить цитату'
   }
 } satisfies TranslationOverrides
 

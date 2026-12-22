@@ -5379,6 +5379,7 @@ export const deOverrides = {
       moreActions: 'Weitere Aktionen',
       branchNewChat: 'In neuem Chat abzweigen',
       react: 'Reagieren',
+      quote: 'Zitieren',
       dismissError: 'Fehler schließen',
       responseContinuing: 'Wird fortgesetzt…',
       responseStopped: 'Antwort gestoppt',
@@ -6109,6 +6110,11 @@ export const deOverrides = {
       description: 'Zeigt die mobile Sidebar an.',
       toggle: open => `${open ? 'Anzeigen' : 'Ausblenden'}: Sidebar`
     }
+  },
+
+  quote: {
+    commentPlaceholder: 'Kommentar hinzufügen…',
+    remove: 'Zitat entfernen'
   }
 } satisfies TranslationOverrides
 
