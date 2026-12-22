@@ -1,4 +1,5 @@
 import { atom } from 'nanostores'
+import { createContext } from 'react'
 
 /**
  * Quote stack — the pending "quote + comment" pairs a user has built up in the
@@ -30,9 +31,6 @@ export type PendingQuote = {
   /** The user's free-text comment about this specific quote; '' when none. */
   comment: string
 }
-
-/** The stack, in the order the quotes were added. Empty = nothing pending. */
-export const $quoteStack = atom<PendingQuote[]>([])
 
 let quoteCounter = 0
 
@@ -94,24 +92,29 @@ export function selectionQuoteText(getSelection: () => { toString(): string } | 
   return selection ? selection.toString().trim() : ''
 }
 
-/** Push a new quote (already-extracted fragment text) onto the stack. */
-export function addQuote(messageId: string | null, text: string): PendingQuote {
-  const quote: PendingQuote = { comment: '', id: nextQuoteId(), messageId, text: text.trim() }
-  $quoteStack.set([...$quoteStack.get(), quote])
-  return quote
+export function createQuoteStack() {
+  const $quoteStack = atom<PendingQuote[]>([])
+
+  function addQuote(messageId: string | null, text: string): PendingQuote {
+    const quote = { comment: '', id: nextQuoteId(), messageId, text: text.trim() }
+    $quoteStack.set([...$quoteStack.get(), quote])
+    return quote
+  }
+
+  function setQuoteComment(id: string, comment: string): void {
+    $quoteStack.set($quoteStack.get().map(quote => (quote.id === id ? { ...quote, comment } : quote)))
+  }
+
+  function removeQuote(id: string): void {
+    $quoteStack.set($quoteStack.get().filter(quote => quote.id !== id))
+  }
+
+  function discardSubmitted(quotes: readonly PendingQuote[]): void {
+    $quoteStack.set($quoteStack.get().filter(quote => !quotes.includes(quote)))
+  }
+
+  return { $quoteStack, addQuote, setQuoteComment, removeQuote, discardSubmitted }
 }
 
-/** Attach / replace the comment on one quote, by id. */
-export function setQuoteComment(id: string, comment: string): void {
-  $quoteStack.set($quoteStack.get().map(quote => (quote.id === id ? { ...quote, comment } : quote)))
-}
-
-/** Drop one quote from the stack, by id. */
-export function removeQuote(id: string): void {
-  $quoteStack.set($quoteStack.get().filter(quote => quote.id !== id))
-}
-
-/** Empty the stack (after a successful send, or an explicit "clear"). */
-export function clearQuoteStack(): void {
-  $quoteStack.set([])
-}
+type QuoteStack = ReturnType<typeof createQuoteStack>
+export const QuoteStackContext = createContext<QuoteStack | null>(null)

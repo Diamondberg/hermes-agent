@@ -52,11 +52,13 @@ import {
   fetchPortalProjectSessions,
   loadMorePortalProjectSessions,
   renamePortalProjectSynced,
-  setPortalProjectAppearanceSynced
+  setPortalProjectAppearanceSynced,
+  updatePortalProjectContext
 } from '@/store/portal-projects-sync'
 import {
   $activeProjectId,
   copyPath,
+  openProjectContext,
   pickProjectFolder,
   requestStartWorkSession,
   revealPath,
@@ -207,6 +209,20 @@ function PortalProjectMenuItems({
         <Pencil aria-hidden className="size-3.5" />
         {p.menuRename}
       </kit.Item>
+      {project.backend && (
+        <kit.Item
+          onSelect={() =>
+            openProjectContext(project, {
+              description: project.description,
+              owner,
+              save: description => updatePortalProjectContext(owner, project, description)
+            })
+          }
+        >
+          <Codicon aria-hidden name="note" size="0.875rem" />
+          {p.menuContext}
+        </kit.Item>
+      )}
       {project.backend ? (
         activeProjectId === project.id ? (
           <kit.Item onSelect={() => void setActiveProject(null)}>

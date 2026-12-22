@@ -1,5 +1,6 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useContext, useRef } from 'react'
 
+import { composeQuotedMessage, QuoteStackContext } from '@/app/chat/quote/quote-stack'
 import { interceptsTypedVoiceStop } from '@/lib/voice-stop-word'
 
 import { agentOnlyNote, runComposerMiddleware } from '../contrib'
@@ -15,6 +16,7 @@ export function useMiddlewareSubmit(onSubmitProp: ChatBarProps['onSubmit']) {
   // semantics as SAYING "stop" (voice-stop-word.ts) or clicking the pill's
   // end control. The caller populates it after useComposerVoice (the submit
   // wrapper is created first); render-time assignment keeps the ref current.
+  const quoteStack = useContext(QuoteStackContext)
   const voiceStopRef = useRef<VoiceStopHandle>({ active: false, end: () => {} })
 
   // Every send (typed, queued, voice) passes through the contributed
@@ -37,7 +39,9 @@ export function useMiddlewareSubmit(onSubmitProp: ChatBarProps['onSubmit']) {
         return true
       }
 
-      const draft = await runComposerMiddleware({ text: value, attachments: options?.attachments })
+      const quotes = options?.composerScope === undefined ? [] : quoteStack?.$quoteStack.get() ?? []
+      const text = quotes.length ? composeQuotedMessage(quotes, value) : value
+      const draft = await runComposerMiddleware({ text, attachments: options?.attachments })
 
       if (!draft) {
         return false
@@ -46,13 +50,16 @@ export function useMiddlewareSubmit(onSubmitProp: ChatBarProps['onSubmit']) {
       // Agent-only context rides on the model's copy of the message; the chat keeps what was typed.
       const agentNote = agentOnlyNote(draft)
 
-      if (agentNote) {
-        return onSubmitProp(draft.userText!, { ...options, attachments: draft.attachments, agentNote })
+      const accepted = await onSubmitProp(
+        agentNote ? draft.userText! : draft.text,
+        { ...options, attachments: draft.attachments, ...(agentNote ? { agentNote } : {}) }
+      )
+      if (accepted && quotes.length) {
+        quoteStack?.discardSubmitted(quotes)
       }
-
-      return onSubmitProp(draft.text, { ...options, attachments: draft.attachments })
+      return accepted
     },
-    [onSubmitProp]
+    [onSubmitProp, quoteStack]
   )
 
   return { onSubmit, voiceStopRef }

@@ -11,13 +11,16 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { I18nProvider } from '@/i18n'
 
-import { $quoteStack, addQuote, clearQuoteStack, setQuoteComment } from './quote-stack'
+import { createQuoteStack, QuoteStackContext } from './quote-stack'
 import { QuoteTray } from './quote-tray'
+
+const stack = createQuoteStack()
+const { $quoteStack, addQuote, setQuoteComment } = stack
 
 function renderTray() {
   return render(
     <I18nProvider configClient={null} initialLocale="en">
-      <QuoteTray />
+      <QuoteStackContext.Provider value={stack}><QuoteTray /></QuoteStackContext.Provider>
     </I18nProvider>
   )
 }
@@ -28,7 +31,7 @@ function trayRows(): NodeListOf<HTMLElement> {
 
 afterEach(() => {
   cleanup()
-  clearQuoteStack()
+  $quoteStack.set([])
 })
 
 describe('QuoteTray', () => {
