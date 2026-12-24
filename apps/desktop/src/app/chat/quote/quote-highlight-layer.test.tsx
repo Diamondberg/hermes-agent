@@ -27,6 +27,11 @@ function painted(): string[] {
   return paintedRanges().map(range => range.toString())
 }
 
+/** The numbered markers portalled to the body, in DOM order. */
+function markers(): HTMLElement[] {
+  return [...globalThis.document.querySelectorAll<HTMLElement>('[data-quote-marker]')]
+}
+
 /** An assistant message root the way `MessagePrimitive.Root` renders it. */
 function message(id: string, paragraphs: string[]): HTMLElement {
   const element = globalThis.document.createElement('div')
@@ -192,6 +197,7 @@ describe('QuoteHighlightLayer', () => {
       stack.addQuote('m1', 'a legacy fragment')
     })
     expect(painted()).toEqual([])
+    expect(markers()).toEqual([])
   })
 
   it('degrades to no mark when the Custom Highlight API is missing', () => {
@@ -204,7 +210,30 @@ describe('QuoteHighlightLayer', () => {
       stack.addQuote('m1', 'brown fox', { start: 4, end: 13 })
     })
     expect(registry.size).toBe(0)
+    // Markers are plain DOM, so they survive the missing API.
+    expect(markers().map(marker => marker.textContent)).toEqual(['1'])
     // Unmounting must not crash on the missing API either.
     view.unmount()
+  })
+
+  it('numbers markers by draft order and renumbers on removal', () => {
+    const stack = createQuoteStack()
+    const element = message('m1', ['the brown fox jumps over the lazy dog'])
+    renderLayer(stack, element)
+    expect(markers()).toEqual([])
+
+    act(() => {
+      stack.addQuote('m1', 'brown fox', { start: 4, end: 13 })
+      stack.addQuote('m1', 'lazy dog', { start: 29, end: 37 })
+    })
+    expect(markers().map(marker => marker.textContent)).toEqual(['1', '2'])
+
+    // Removing the first quote renumbers the survivor: markers follow the
+    // current draft order, not ids frozen at add time.
+    const [first] = stack.$quoteStack.get()
+    act(() => {
+      stack.removeQuote(first.id)
+    })
+    expect(markers().map(marker => marker.textContent)).toEqual(['1'])
   })
 })
