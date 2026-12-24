@@ -61,9 +61,9 @@ const FRAGMENT_TEXT = 'the selected fragment'
 /** Scopes created by tests; removed after each one. */
 const mountedScopes: HTMLElement[] = []
 
-function createMountedScope(): HTMLElement {
+function createMountedScope(messageHtml = `<p>${FRAGMENT_TEXT}</p>`): HTMLElement {
   const scope = window.document.createElement('div')
-  scope.innerHTML = `<div data-slot="aui_assistant-message-root" data-message-id="m1"><p>${FRAGMENT_TEXT}</p></div>`
+  scope.innerHTML = `<div data-slot="aui_assistant-message-root" data-message-id="m1">${messageHtml}</div>`
   window.document.body.appendChild(scope)
   mountedScopes.push(scope)
   return scope
@@ -74,8 +74,7 @@ interface MountedAction {
   scopeRef: { current: null | HTMLElement }
 }
 
-function renderAction(): MountedAction {
-  const scope = createMountedScope()
+function renderAction(scope: HTMLElement = createMountedScope()): MountedAction {
   const scopeRef = { current: scope as null | HTMLElement }
 
   render(
@@ -163,6 +162,28 @@ describe('SelectionQuoteAction add to chat', () => {
     selectFragment()
     fireEvent.click(popoverAction('Add to chat'))
     expect(stack.$quoteStack.get()).toHaveLength(2)
+  })
+
+  it('records offsets of the selected occurrence when the excerpt repeats', () => {
+    // "alpha" occurs twice — at 6 and at 19. Each selection must record its
+    // own occurrence: searching the message text for the fragment would
+    // report 6 both times, so the offsets come from the DOM Range itself.
+    const scope = createMountedScope('<p>first alpha second alpha</p>')
+    renderAction(scope)
+
+    selectSubRange(6, 11)
+    fireEvent.click(popoverAction('Add to chat'))
+    selectSubRange(19, 24)
+    fireEvent.click(popoverAction('Add to chat'))
+
+    const quotes = stack.$quoteStack.get()
+    expect(quotes).toHaveLength(2)
+    expect(quotes[0]).toMatchObject({ messageId: 'm1', sourceEnd: 11, sourceStart: 6, text: 'alpha' })
+    expect(quotes[1]).toMatchObject({ messageId: 'm1', sourceEnd: 24, sourceStart: 19, text: 'alpha' })
+
+    // The offsets locate the fragment inside the message's rendered text.
+    const messageText = scope.querySelector('[data-slot="aui_assistant-message-root"]')!.textContent ?? ''
+    expect(messageText.slice(quotes[1].sourceStart, quotes[1].sourceEnd)).toBe('alpha')
   })
 
   it('dismisses the popover on Escape without touching the stack', () => {

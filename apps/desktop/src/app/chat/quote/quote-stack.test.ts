@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
-  createQuoteStack,
   composeQuotedMessage,
+  createQuoteStack,
   formatBlockquote,
   formatQuoteEntry,
   type PendingQuote,
@@ -69,6 +69,31 @@ describe('quote stack store', () => {
     removeQuote(first.id)
 
     expect($quoteStack.get().map(q => q.text)).toEqual(['two'])
+  })
+})
+
+describe('addQuote — source offsets', () => {
+  it('stores the measured offsets alongside the fragment', () => {
+    const quote = addQuote('m1', 'alpha', { end: 24, start: 19 })
+
+    expect(quote).toMatchObject({ messageId: 'm1', sourceEnd: 24, sourceStart: 19, text: 'alpha' })
+    expect($quoteStack.get()).toHaveLength(1)
+  })
+
+  it('leaves the offsets unset for legacy callers that only carry the text', () => {
+    const quote = addQuote('m1', 'alpha')
+
+    expect(quote.sourceStart).toBeUndefined()
+    expect(quote.sourceEnd).toBeUndefined()
+    // No offset keys at all — the legacy entry shape is unchanged.
+    expect(Object.keys(quote).sort()).toEqual(['comment', 'id', 'messageId', 'text'])
+  })
+
+  it('formats a located quote exactly like an unlocated one', () => {
+    const located = quote({ sourceEnd: 24, sourceStart: 19, text: 'alpha' })
+
+    expect(formatQuoteEntry(located)).toBe(formatQuoteEntry(quote({ text: 'alpha' })))
+    expect(composeQuotedMessage([located], 'go')).toBe('> alpha\n\ngo')
   })
 })
 

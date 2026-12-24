@@ -31,7 +31,7 @@ import { useI18n } from '@/i18n'
 import { writeClipboardText } from '@/lib/clipboard'
 import { CopyIcon, QuoteIcon } from '@/lib/icons'
 
-import { QuoteStackContext, selectionQuoteText } from './quote-stack'
+import { type QuoteSourceOffsets, QuoteStackContext, selectionQuoteText } from './quote-stack'
 
 const ASSISTANT_MESSAGE_SELECTOR = '[data-slot="aui_assistant-message-root"]'
 
@@ -42,6 +42,8 @@ const POPUP_MARGIN = 8
 
 interface FloatingQuote {
   messageId: string
+  /** UTF-16 offsets of the fragment inside the message's rendered text. */
+  source: QuoteSourceOffsets
   text: string
   /** Viewport coords of the selection: `x` the midpoint, `y` the top,
    * `bottom` the fragment's lower edge — a popup that flips below anchors to
@@ -128,6 +130,24 @@ function assistantMessageElement(node: null | Node): HTMLElement | null {
   return null
 }
 
+/**
+ * UTF-16 offsets of `range` inside the message's rendered text: serialize the
+ * message start to each selection edge and measure the prefix lengths. Both
+ * prefixes use the same text-node serialization as the message's textContent,
+ * so `messageText.slice(start, end)` is exactly the selected fragment — and a
+ * repeated excerpt resolves to the occurrence the user selected, not the
+ * first text match.
+ */
+function selectionSourceOffsets(message: HTMLElement, range: Range): QuoteSourceOffsets {
+  const toStart = range.cloneRange()
+  toStart.selectNodeContents(message)
+  toStart.setEnd(range.startContainer, range.startOffset)
+  const toEnd = range.cloneRange()
+  toEnd.selectNodeContents(message)
+  toEnd.setEnd(range.endContainer, range.endOffset)
+  return { end: toEnd.toString().length, start: toStart.toString().length }
+}
+
 /** The current selection as a floating-quote anchor, or null when it is not
  * a quotable excerpt inside `scope`: collapsed, spanning messages, or made
  * outside the chat surface. Pure over the DOM; tests drive it with a real
@@ -160,6 +180,7 @@ function captureQuotableSelection(scope: null | HTMLElement): FloatingQuote | nu
   return {
     bottom: rect.bottom,
     messageId,
+    source: selectionSourceOffsets(anchorMessage, range),
     text,
     x: rect.left + rect.width / 2,
     y: rect.top
@@ -217,7 +238,7 @@ export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | 
     if (!floating || !stack) {
       return
     }
-    stack.addQuote(floating.messageId, floating.text)
+    stack.addQuote(floating.messageId, floating.text, floating.source)
     // The excerpt is captured; the highlight goes with it.
     window.getSelection()?.removeAllRanges()
     setFloating(null)

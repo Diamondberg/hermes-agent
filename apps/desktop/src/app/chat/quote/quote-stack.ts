@@ -19,6 +19,18 @@ import { createContext } from 'react'
  * unit-testable without a DOM; the UI layers only read/write this store.
  */
 
+/**
+ * Where a quote sits inside its source message: UTF-16 code-unit offsets into
+ * the message's rendered text, `start` inclusive and `end` exclusive. The
+ * capture measures them from the selected DOM Range against the message
+ * container — never by searching the selected text — so two identical
+ * excerpts resolve to the occurrence the user actually selected.
+ */
+export type QuoteSourceOffsets = {
+  start: number
+  end: number
+}
+
 /** One selected fragment, plus the user's optional comment about it. */
 export type PendingQuote = {
   /** Stable id for React keys and per-quote edits. */
@@ -30,6 +42,11 @@ export type PendingQuote = {
   text: string
   /** The user's free-text comment about this specific quote; '' when none. */
   comment: string
+  /** UTF-16 offsets of `text` within the source message's rendered text, when
+   *  the capture measured them. Legacy callers that only carry the text leave
+   *  both unset — they are optional by design. */
+  sourceStart?: number
+  sourceEnd?: number
 }
 
 let quoteCounter = 0
@@ -95,8 +112,12 @@ export function selectionQuoteText(getSelection: () => { toString(): string } | 
 export function createQuoteStack() {
   const $quoteStack = atom<PendingQuote[]>([])
 
-  function addQuote(messageId: string | null, text: string): PendingQuote {
-    const quote = { comment: '', id: nextQuoteId(), messageId, text: text.trim() }
+  function addQuote(messageId: string | null, text: string, source?: QuoteSourceOffsets): PendingQuote {
+    const quote: PendingQuote = { comment: '', id: nextQuoteId(), messageId, text: text.trim() }
+    if (source) {
+      quote.sourceStart = source.start
+      quote.sourceEnd = source.end
+    }
     $quoteStack.set([...$quoteStack.get(), quote])
     return quote
   }
