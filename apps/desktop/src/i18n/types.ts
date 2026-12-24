@@ -4802,8 +4802,14 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
   /** Quote annotations: stack selected fragments of assistant replies above
    *  the composer, comment each one, and fold them into the outgoing message. */
   quote: {
+    /** Selection-toolbar action: attach the selected fragment to this chat's draft. */
+    addToChat: string
+    /** Tray header: how many annotations are pending, with a localized plural. */
+    annotationCount: (count: number) => string
     /** Placeholder for the per-quote comment field in the composer tray. */
     commentPlaceholder: string
+    /** Selection-toolbar action: copy the selected fragment to the clipboard. */
+    copy: string
     /** Aria-label of the button that drops one quote from the tray. */
     remove: string
   }

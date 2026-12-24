@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 /**
  * The quote tray is the collection UI: one row per quoted fragment, each with
- * its OWN comment field and a remove button. These tests pin the two things
- * the feature promise rests on — comments stay per-quote (never shared), and
- * dropping a row drops only that quote. The tray never writes the composer
- * draft, so nothing here can disturb an unsent message.
+ * its OWN comment field and a remove button, under a header counting the
+ * pending annotations with a localized plural. These tests pin the things
+ * the feature promise rests on — comments stay per-quote (never shared),
+ * dropping a row drops only that quote, and the count reads naturally in
+ * English and Russian. The tray never writes the composer draft, so nothing
+ * here can disturb an unsent message.
  */
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { I18nProvider } from '@/i18n'
@@ -81,5 +83,51 @@ describe('QuoteTray', () => {
 
     expect($quoteStack.get().map(quote => quote.text)).toEqual(['first fragment'])
     expect(trayRows()).toHaveLength(1)
+  })
+
+  it('counts the pending annotations in a localized header', () => {
+    addQuote('m1', 'first fragment')
+    renderTray()
+
+    const header = () => window.document.querySelector('[data-slot="quote-tray-count"]')?.textContent
+    expect(header()).toBe('1 annotation')
+
+    act(() => {
+      addQuote('m2', 'second fragment')
+    })
+    expect(header()).toBe('2 annotations')
+
+    act(() => {
+      addQuote('m3', 'third fragment')
+      addQuote('m4', 'fourth fragment')
+      addQuote('m5', 'fifth fragment')
+    })
+    expect(header()).toBe('5 annotations')
+  })
+
+  it('pluralizes the count correctly in Russian', () => {
+    addQuote('m1', 'first fragment')
+    render(
+      <I18nProvider configClient={null} initialLocale="ru">
+        <QuoteStackContext.Provider value={stack}>
+          <QuoteTray />
+        </QuoteStackContext.Provider>
+      </I18nProvider>
+    )
+
+    const header = () => window.document.querySelector('[data-slot="quote-tray-count"]')?.textContent
+    expect(header()).toBe('1 аннотация')
+
+    act(() => {
+      addQuote('m2', 'second fragment')
+    })
+    expect(header()).toBe('2 аннотации')
+
+    act(() => {
+      addQuote('m3', 'third fragment')
+      addQuote('m4', 'fourth fragment')
+      addQuote('m5', 'fifth fragment')
+    })
+    expect(header()).toBe('5 аннотаций')
   })
 })

@@ -5390,7 +5390,10 @@ export const en: Translations = {
   },
 
   quote: {
+    addToChat: 'Add to chat',
+    annotationCount: count => `${count} ${count === 1 ? 'annotation' : 'annotations'}`,
     commentPlaceholder: 'Add a comment…',
+    copy: 'Copy',
     remove: 'Remove quote'
   }
 }

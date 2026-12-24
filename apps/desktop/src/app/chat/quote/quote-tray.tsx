@@ -3,8 +3,9 @@
  * replies, rendered above the composer input through the `composer.top`
  * banner strip (the same area plugins contribute to).
  *
- * Every row shows the fragment, its OWN comment field, and a remove button.
- * The tray never touches the composer draft: quotes are folded into the
+ * Every row shows the fragment, its OWN comment field, and a remove button;
+ * a header counts the pending annotations with a localized plural. The tray
+ * never touches the composer draft: quotes are folded into the
  * outgoing message at send time, so adding
  * or removing rows here cannot disturb what the user has typed.
  */
@@ -16,7 +17,7 @@ import { registry } from '@/contrib'
 import { useI18n } from '@/i18n'
 import { XIcon } from '@/lib/icons'
 
-import { createQuoteStack, QuoteStackContext } from './quote-stack'
+import { type createQuoteStack, QuoteStackContext } from './quote-stack'
 
 export function QuoteTray() {
   const stack = useContext(QuoteStackContext)
@@ -37,6 +38,9 @@ function QuoteTrayContent({ stack }: { stack: ReturnType<typeof createQuoteStack
       className="flex flex-col gap-1.5 rounded-md border border-(--ui-stroke-tertiary) bg-(--ui-bg-secondary) px-2 py-1.5 text-xs"
       data-slot="quote-tray"
     >
+      <div className="text-(--ui-text-tertiary)" data-slot="quote-tray-count">
+        {t.quote.annotationCount(quotes.length)}
+      </div>
       {quotes.map(quote => (
         <div className="flex min-w-0 items-start gap-1.5" data-quote-entry={quote.id} key={quote.id}>
           <div className="min-w-0 flex-1">
