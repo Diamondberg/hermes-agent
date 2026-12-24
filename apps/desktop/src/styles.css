@@ -435,6 +435,9 @@
     --ui-inline-code-background: color-mix(in srgb, #141414 5%, transparent);
     --ui-inline-code-foreground: color-mix(in srgb, #141414 88%, transparent);
     --ui-selection-background: color-mix(in srgb, #ffd24a 55%, transparent);
+    /* Persistent warm-gold mark on fragments quoted into the draft stack;
+       slightly softer than the transient selection above. */
+    --ui-quote-highlight: color-mix(in srgb, #ffd24a 45%, transparent);
 
     --dt-background: var(--ui-bg-chrome);
     --dt-foreground: var(--ui-text-primary);
@@ -646,6 +649,9 @@
     --ui-inline-code-background: color-mix(in srgb, #ffffff 7%, transparent);
     --ui-inline-code-foreground: color-mix(in srgb, #ffffff 88%, transparent);
     --ui-selection-background: color-mix(in srgb, #ffd24a 38%, transparent);
+    /* Persistent warm-gold mark on fragments quoted into the draft stack;
+       slightly softer than the transient selection above. */
+    --ui-quote-highlight: color-mix(in srgb, #ffd24a 32%, transparent);
     /* A dark card sits ABOVE the chrome (#161618 over #0d0d0e), so an inline
        widget wearing the raw card fill reads as a lit panel. Take it down a
        touch — still clearly a surface, no longer the brightest thing in the

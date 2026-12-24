@@ -33,7 +33,9 @@ import { CopyIcon, QuoteIcon } from '@/lib/icons'
 
 import { type QuoteSourceOffsets, QuoteStackContext, selectionQuoteText } from './quote-stack'
 
-const ASSISTANT_MESSAGE_SELECTOR = '[data-slot="aui_assistant-message-root"]'
+/** The assistant message root `MessagePrimitive.Root` renders; quote capture
+ *  and the inline source highlight share this contract. */
+export const ASSISTANT_MESSAGE_SELECTOR = '[data-slot="aui_assistant-message-root"]'
 
 /** Gap between a popup and its selection anchor, and the minimum distance a
  * popup keeps from the viewport edge. */

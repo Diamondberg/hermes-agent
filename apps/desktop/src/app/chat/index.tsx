@@ -5,6 +5,7 @@ import type * as React from 'react'
 import { memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 
+import { QuoteHighlightLayer } from '@/app/chat/quote/quote-highlight-layer'
 import { createQuoteStack, QuoteStackContext } from '@/app/chat/quote/quote-stack'
 import { SelectionQuoteAction } from '@/app/chat/quote/selection-quote-action'
 import type { SubmitTextOptions } from '@/app/session/hooks/use-prompt-actions/utils'
@@ -781,6 +782,7 @@ const ChatViewContent = memo(function ChatViewContent({
           )}
           {showChatBar && <ScrollToBottomButton sessionId={activeSessionId} />}
           <SelectionQuoteAction scopeRef={threadBoundsRef} />
+          <QuoteHighlightLayer scopeRef={threadBoundsRef} />
           <ClassicComposerHeartField />
           {/* A session drag hovering an EDGE hands the visual to the zone
               target; the link overlay shows only for the center region. */}

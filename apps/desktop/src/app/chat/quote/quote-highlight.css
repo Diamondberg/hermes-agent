@@ -1,0 +1,8 @@
+/* Persistent warm-gold mark on source fragments held in the current chat's
+   draft quote stack. Painted through the CSS Custom Highlight API, so the
+   message DOM and Markdown are never rewritten; the registry name is shared
+   document-wide and each chat surface adds/removes only its own Ranges
+   (overlay/highlights.ts). */
+::highlight(hermes-quote) {
+  background-color: var(--ui-quote-highlight);
+}
