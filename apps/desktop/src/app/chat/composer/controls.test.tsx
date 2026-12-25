@@ -141,6 +141,60 @@ describe('narrow tiles', () => {
   })
 })
 
+// The classic row keeps both primary actions in view at rest: the disabled
+// Send arrow sits next to Talk until the draft gives it something to send,
+// so sending never appears out of nowhere once typing starts.
+describe('classic composer primary action', () => {
+  it('shows a disabled Send arrow next to Talk on an empty idle draft', () => {
+    renderControls({ busy: false, canSubmit: false, hasComposerPayload: false })
+
+    const send = screen.getByLabelText('Send') as HTMLButtonElement
+    const talk = screen.getByLabelText('Start voice conversation') as HTMLButtonElement
+
+    expect(send.disabled).toBe(true)
+    expect(talk.disabled).toBe(false)
+    // Adjacent in the controls row: Talk's wrapper sits immediately after Send.
+    expect(send.nextElementSibling).toBe(talk.parentElement)
+  })
+
+  it('enables Send on a populated idle draft and drops Talk', () => {
+    renderControls({ busy: false, canSubmit: true, hasComposerPayload: true })
+
+    expect((screen.getByLabelText('Send') as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByLabelText('Start voice conversation')).toBeNull()
+  })
+
+  it('still starts the voice conversation from Talk beside the disabled Send', () => {
+    const onStart = vi.fn()
+    renderControls({
+      busy: false,
+      canSubmit: false,
+      hasComposerPayload: false,
+      conversation: {
+        active: false,
+        levelStore: atom(0),
+        muted: false,
+        onEnd: vi.fn(),
+        onStart,
+        onStopTurn: vi.fn(),
+        onToggleMute: vi.fn(),
+        status: 'idle'
+      }
+    })
+
+    fireEvent.click(screen.getByLabelText('Start voice conversation'))
+    expect(onStart).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps Stop as the only primary action while busy with an empty draft', () => {
+    renderControls({ busy: true, busyAction: 'stop', canSubmit: true, hasComposerPayload: false })
+
+    expect(screen.getByLabelText('Stop')).toBeTruthy()
+    expect(screen.queryByLabelText('Send')).toBeNull()
+    expect(screen.queryByLabelText('Start voice conversation')).toBeNull()
+  })
+})
+
 describe('ComposerControls shortcut tooltips', () => {
   it('labels busy Send with the effective configured action', async () => {
     renderControls({ busy: true, busyAction: 'steer' })

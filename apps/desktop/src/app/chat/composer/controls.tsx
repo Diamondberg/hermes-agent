@@ -222,7 +222,7 @@ interface ComposerPrimaryActionProps {
   sendWhileDisabled?: boolean
 }
 
-/** Empty classic drafts start voice; an active turn stops only with no payload. */
+/** Empty classic drafts show a disabled Send arrow beside Talk; an active turn stops only with no payload. */
 function ComposerPrimaryAction({
   busy,
   canSubmit,
@@ -239,13 +239,9 @@ function ComposerPrimaryAction({
     recordAction(showStop ? 'composer.cancel' : 'composer.send', 'click')
   )
 
-  if (!redesigned && !busy && !hasComposerPayload) {
-    return <StartVoiceButton disabled={disabled} label={t.composer.startVoice} onStart={onStartConversation} />
-  }
-
   const label = showStop ? t.composer.stop : sendLabel
 
-  return (
+  const sendButton = (
     <Tip label={<TipKeybindLabel actionId="composer.send" text={label} />} placement="control">
       <Button
         aria-label={label}
@@ -278,6 +274,25 @@ function ComposerPrimaryAction({
       </Button>
     </Tip>
   )
+
+  // The classic idle row keeps the Send arrow visible next to Talk even with an
+  // empty draft — disabled until text, attachments or a confirmed quote arrive —
+  // so the send affordance never pops in mid-typing. Talk keeps its place at the
+  // end of the row.
+  if (!redesigned && !busy && !hasComposerPayload) {
+    return (
+      <>
+        {sendButton}
+        <StartVoiceButton
+          disabled={disabled}
+          label={t.composer.startVoice}
+          onStart={onStartConversation}
+        />
+      </>
+    )
+  }
+
+  return sendButton
 }
 
 interface ComposerModelRowProps {
