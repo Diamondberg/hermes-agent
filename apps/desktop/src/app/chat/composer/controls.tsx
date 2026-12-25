@@ -222,7 +222,7 @@ interface ComposerPrimaryActionProps {
   sendWhileDisabled?: boolean
 }
 
-/** Empty classic drafts show a disabled Send arrow beside Talk; an active turn stops only with no payload. */
+/** Classic idle keeps the Send arrow beside Talk (disabled while the draft is empty); an active turn stops only with no payload. */
 function ComposerPrimaryAction({
   busy,
   canSubmit,
@@ -275,11 +275,11 @@ function ComposerPrimaryAction({
     </Tip>
   )
 
-  // The classic idle row keeps the Send arrow visible next to Talk even with an
-  // empty draft — disabled until text, attachments or a confirmed quote arrive —
-  // so the send affordance never pops in mid-typing. Talk keeps its place at the
-  // end of the row.
-  if (!redesigned && !busy && !hasComposerPayload) {
+  // The classic idle row keeps Send and Talk side by side in every idle state —
+  // the arrow disabled until text, attachments or a confirmed quote arrive — so
+  // neither control pops in or out mid-typing. Talk keeps its place at the end
+  // of the row.
+  if (!redesigned && !busy) {
     return (
       <>
         {sendButton}

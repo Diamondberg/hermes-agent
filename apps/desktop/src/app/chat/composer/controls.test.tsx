@@ -141,9 +141,9 @@ describe('narrow tiles', () => {
   })
 })
 
-// The classic row keeps both primary actions in view at rest: the disabled
-// Send arrow sits next to Talk until the draft gives it something to send,
-// so sending never appears out of nowhere once typing starts.
+// The classic row keeps both primary actions in view at rest: the Send arrow
+// sits beside Talk — disabled until the draft gives it something to send — so
+// neither control appears or disappears once typing starts.
 describe('classic composer primary action', () => {
   it('shows a disabled Send arrow next to Talk on an empty idle draft', () => {
     renderControls({ busy: false, canSubmit: false, hasComposerPayload: false })
@@ -157,11 +157,16 @@ describe('classic composer primary action', () => {
     expect(send.nextElementSibling).toBe(talk.parentElement)
   })
 
-  it('enables Send on a populated idle draft and drops Talk', () => {
+  it('keeps Talk beside an enabled Send on a populated idle draft', () => {
     renderControls({ busy: false, canSubmit: true, hasComposerPayload: true })
 
-    expect((screen.getByLabelText('Send') as HTMLButtonElement).disabled).toBe(false)
-    expect(screen.queryByLabelText('Start voice conversation')).toBeNull()
+    const send = screen.getByLabelText('Send') as HTMLButtonElement
+    const talk = screen.getByLabelText('Start voice conversation') as HTMLButtonElement
+
+    expect(send.disabled).toBe(false)
+    expect(talk.disabled).toBe(false)
+    // Adjacent in the controls row: Talk's wrapper sits immediately after Send.
+    expect(send.nextElementSibling).toBe(talk.parentElement)
   })
 
   it('still starts the voice conversation from Talk beside the disabled Send', () => {
