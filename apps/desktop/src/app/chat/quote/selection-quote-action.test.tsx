@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 /**
- * The floating selection popover for annotations: "Add to chat" pushes the
- * exact selected text straight onto the chat's scoped quote stack — one
- * click, one quote, the optional comment attached later in the tray — and
- * "Copy", which writes only the selected plain text to the clipboard and
- * creates nothing. Plus the invariants the popover must hold: accidental
- * selections show nothing and never enter the stack, a new selection
- * replaces the unsaved popover, Escape dismisses it without touching the
- * stack, a capture never crosses chats (swapping the scoped stack drops it),
- * and the popup clamps itself inside the viewport (flip below near the top
- * edge, edge clamping, close on scroll).
+ * The floating selection popover for annotations: "Add to chat" opens an
+ * optional inline comment field beside the fragment, and confirming it
+ * (Enter or the button) adds exactly one annotation to the chat's scoped
+ * quote stack — with the entered comment, or empty when left blank — while
+ * "Copy" writes only the selected plain text to the clipboard and creates
+ * nothing. Plus the invariants the popover must hold: accidental selections
+ * show nothing and never enter the stack, a new selection replaces the
+ * unconfirmed popover or field, Escape dismisses either without touching
+ * the stack, a capture never crosses chats (swapping the scoped stack drops
+ * it), and the popup clamps itself inside the viewport (flip below near the
+ * top edge, edge clamping, close on scroll).
  */
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -131,6 +132,18 @@ function popoverAction(label: string): HTMLButtonElement {
   return button!
 }
 
+/** The optional inline comment field "Add to chat" opens beside the fragment. */
+function commentField(): HTMLInputElement {
+  const input = window.document.querySelector<HTMLInputElement>('[data-slot="quote-selection-comment"]')
+  expect(input, 'inline comment field').toBeTruthy()
+  return input!
+}
+
+/** Confirms the open comment field the way a user does: Enter. */
+function confirmWithEnter(): void {
+  fireEvent.keyDown(commentField(), { key: 'Enter' })
+}
+
 afterEach(() => {
   cleanup()
   vi.mocked(writeClipboardText).mockClear()
@@ -142,26 +155,46 @@ afterEach(() => {
 })
 
 describe('SelectionQuoteAction add to chat', () => {
-  it('adds the exact selected text to the stack on click, exactly once', () => {
+  it('confirms the comment field into exactly one stack annotation', () => {
     renderAction()
     selectFragment()
 
+    // "Add to chat" opens the optional field beside the fragment — nothing
+    // reaches the stack until the field is confirmed.
     fireEvent.click(popoverAction('Add to chat'))
+    expect(commentField()).toBeTruthy()
+    expect(stack.$quoteStack.get()).toEqual([])
 
-    // The quote lands on the stack straight away — no editor, no Enter —
-    // with the exact selected text and no comment yet (the tray owns that).
+    fireEvent.change(commentField(), { target: { value: 'why this part' } })
+    confirmWithEnter()
+
     const quotes = stack.$quoteStack.get()
     expect(quotes).toHaveLength(1)
-    expect(quotes[0]).toMatchObject({ comment: '', messageId: 'm1', text: FRAGMENT_TEXT })
+    expect(quotes[0]).toMatchObject({ comment: 'why this part', messageId: 'm1', text: FRAGMENT_TEXT })
 
-    // The popover is gone and the highlight is cleared with it.
+    // The field is gone and the highlight is cleared with it.
     expect(window.document.querySelector('[data-slot="quote-selection-popover"]')).toBeNull()
     expect(window.getSelection()?.isCollapsed).toBe(true)
 
-    // A second selection adds a second quote — a click never double-fires.
+    // A second selection commits a second annotation — never a double-fire.
     selectFragment()
     fireEvent.click(popoverAction('Add to chat'))
+    confirmWithEnter()
     expect(stack.$quoteStack.get()).toHaveLength(2)
+  })
+
+  it('commits a field left blank as one annotation with an empty comment', () => {
+    renderAction()
+    selectFragment()
+
+    // The confirm button — not Enter — commits a field left blank.
+    fireEvent.click(popoverAction('Add to chat'))
+    fireEvent.click(popoverAction('Add to chat'))
+
+    const quotes = stack.$quoteStack.get()
+    expect(quotes).toHaveLength(1)
+    expect(quotes[0]).toMatchObject({ comment: '', messageId: 'm1', text: FRAGMENT_TEXT })
+    expect(window.document.querySelector('[data-slot="quote-selection-popover"]')).toBeNull()
   })
 
   it('records offsets of the selected occurrence when the excerpt repeats', () => {
@@ -173,8 +206,10 @@ describe('SelectionQuoteAction add to chat', () => {
 
     selectSubRange(6, 11)
     fireEvent.click(popoverAction('Add to chat'))
+    confirmWithEnter()
     selectSubRange(19, 24)
     fireEvent.click(popoverAction('Add to chat'))
+    confirmWithEnter()
 
     const quotes = stack.$quoteStack.get()
     expect(quotes).toHaveLength(2)
@@ -193,6 +228,55 @@ describe('SelectionQuoteAction add to chat', () => {
 
     act(() => {
       window.document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+
+    expect(window.document.querySelector('[data-slot="quote-selection-popover"]')).toBeNull()
+    expect(stack.$quoteStack.get()).toEqual([])
+  })
+
+  it('Escape inside the open comment field dismisses it and adds nothing', () => {
+    renderAction()
+    selectFragment()
+    fireEvent.click(popoverAction('Add to chat'))
+    fireEvent.change(commentField(), { target: { value: 'draft' } })
+
+    act(() => {
+      window.document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+
+    expect(window.document.querySelector('[data-slot="quote-selection-popover"]')).toBeNull()
+    expect(stack.$quoteStack.get()).toEqual([])
+  })
+
+  it('changing the selection while the comment field is open adds nothing', () => {
+    renderAction()
+    selectFragment()
+    fireEvent.click(popoverAction('Add to chat'))
+    fireEvent.change(commentField(), { target: { value: 'draft' } })
+
+    // A new selection replaces the unconfirmed field in place — one surface,
+    // never two — and the abandoned draft never reaches the stack.
+    selectSubRange(0, 10)
+    expect(window.document.querySelectorAll('[data-slot="quote-selection-popover"]')).toHaveLength(1)
+    expect(window.document.querySelector('[data-slot="quote-selection-comment"]')).toBeNull()
+    expect(stack.$quoteStack.get()).toEqual([])
+
+    // The fresh selection commits only itself.
+    fireEvent.click(popoverAction('Add to chat'))
+    confirmWithEnter()
+    const quotes = stack.$quoteStack.get()
+    expect(quotes).toHaveLength(1)
+    expect(quotes[0]).toMatchObject({ comment: '', text: 'the select' })
+  })
+
+  it('collapsing the selection while the comment field is open adds nothing', () => {
+    renderAction()
+    selectFragment()
+    fireEvent.click(popoverAction('Add to chat'))
+
+    act(() => {
+      window.getSelection()?.removeAllRanges()
+      window.document.dispatchEvent(new Event('selectionchange'))
     })
 
     expect(window.document.querySelector('[data-slot="quote-selection-popover"]')).toBeNull()
@@ -231,10 +315,40 @@ describe('SelectionQuoteAction add to chat', () => {
     // The new chat's flow works from a clean state.
     selectFragment()
     fireEvent.click(popoverAction('Add to chat'))
+    confirmWithEnter()
 
     expect(stackB.$quoteStack.get()).toHaveLength(1)
     expect(stackB.$quoteStack.get()[0]).toMatchObject({ comment: '', messageId: 'm1', text: FRAGMENT_TEXT })
     expect(stackA.$quoteStack.get()).toEqual([])
+  })
+
+  it('drops an open comment field when the scoped stack changes (chat switch)', () => {
+    const scope = createMountedScope()
+    const scopeRef = { current: scope as null | HTMLElement }
+    const stackA = createQuoteStack()
+    const stackB = createQuoteStack()
+    const tree = (value: ReturnType<typeof createQuoteStack>) => (
+      <I18nProvider configClient={null} initialLocale="en">
+        <QuoteStackContext.Provider value={value}>
+          <SelectionQuoteAction scopeRef={scopeRef} />
+        </QuoteStackContext.Provider>
+      </I18nProvider>
+    )
+    const view = render(tree(stackA))
+
+    // Open the comment field with a draft in chat A…
+    selectFragment()
+    fireEvent.click(popoverAction('Add to chat'))
+    fireEvent.change(commentField(), { target: { value: 'draft' } })
+    expect(commentField()).toBeTruthy()
+
+    // …then switch chats: the orphaned field must not linger over the new
+    // chat, and its draft must not reach either stack.
+    view.rerender(tree(stackB))
+
+    expect(window.document.querySelector('[data-slot="quote-selection-popover"]')).toBeNull()
+    expect(stackA.$quoteStack.get()).toEqual([])
+    expect(stackB.$quoteStack.get()).toEqual([])
   })
 
   it('is a no-op without a quote stack provider (legacy no-provider)', () => {
@@ -249,9 +363,10 @@ describe('SelectionQuoteAction add to chat', () => {
     expect(popover()).toBeTruthy()
 
     // Without a stack there is nowhere to quote: the action does nothing and
-    // the popover simply stays — no crash, nothing created.
+    // the popover simply stays — no crash, nothing created, no field opened.
     fireEvent.click(popoverAction('Add to chat'))
     expect(popover()).toBeTruthy()
+    expect(window.document.querySelector('[data-slot="quote-selection-comment"]')).toBeNull()
   })
 })
 

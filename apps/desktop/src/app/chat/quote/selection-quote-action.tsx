@@ -3,12 +3,14 @@
  *
  * When the user selects PART of an assistant reply (the whole selection must
  * live inside ONE assistant message), an opaque popover appears just above
- * the selection with two actions. "Add to chat" pushes the exact selected
- * text straight onto the chat's scoped quote stack — the composer tray —
- * and clears the selection; the optional comment is attached to the quote
- * in the tray afterwards. "Copy" copies the selected plain text to the
- * clipboard and creates nothing. A collapsed caret, a selection in the
- * composer, or a cross-message selection shows nothing.
+ * the selection with two actions. "Add to chat" opens an optional inline
+ * comment field beside the fragment; confirming it (Enter or the button)
+ * adds exactly one annotation to the chat's scoped quote stack — the
+ * composer tray — with the entered comment, or an empty one when the field
+ * is left blank, and clears the selection. Escape, dismissal, or changing
+ * the selection before confirming adds nothing. "Copy" copies the selected
+ * plain text to the clipboard and creates nothing. A collapsed caret, a
+ * selection in the composer, or a cross-message selection shows nothing.
  *
  * Each chat surface mounts one of these, scoped through `scopeRef`, so tiled
  * surfaces never double the button on the same selection. A new selection
@@ -24,7 +26,7 @@
  * component, so the component drops the shown popover when the stack identity
  * changes — a stale excerpt can never be added to a different chat's stack.
  */
-import { type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { useI18n } from '@/i18n'
@@ -193,6 +195,18 @@ export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | 
   const { t } = useI18n()
   const stack = useContext(QuoteStackContext)
   const [floating, setFloating] = useState<FloatingQuote | null>(null)
+  // "Add to chat" opens the optional comment field instead of committing:
+  // whether the field is open, and its draft text. The quote lands on the
+  // stack only when the field is confirmed.
+  const [commenting, setCommenting] = useState(false)
+  const [comment, setComment] = useState('')
+
+  /** Closes the popover or the open comment field and drops the draft. */
+  const dismiss = useCallback((): void => {
+    setFloating(null)
+    setCommenting(false)
+    setComment('')
+  }, [])
 
   // A capture belongs to the chat that owns the current stack. The surface
   // swaps stacks on chat switch without remounting this component, so when
@@ -202,6 +216,8 @@ export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | 
   if (stackAtCapture !== stack) {
     setStackAtCapture(stack)
     setFloating(null)
+    setCommenting(false)
+    setComment('')
   }
 
   const triggerRef = useRef<null | HTMLDivElement>(null)
@@ -210,16 +226,21 @@ export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | 
   useEffect(() => {
     const onSelectionChange = (): void => {
       setFloating(captureQuotableSelection(scopeRef.current))
+      // A new selection replaces an unconfirmed comment field in place; the
+      // draft dies with it and nothing entered the stack along the way.
+      setCommenting(false)
+      setComment('')
     }
 
     document.addEventListener('selectionchange', onSelectionChange)
 
     // The popover is positioned against the selection's viewport rect; a
-    // scroll would leave it floating over unrelated text.
-    const onScroll = (): void => setFloating(null)
+    // scroll would leave it floating over unrelated text. Escape and scroll
+    // dismiss an open comment field unconfirmed — it adds nothing.
+    const onScroll = (): void => dismiss()
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
-        setFloating(null)
+        dismiss()
       }
     }
 
@@ -231,19 +252,32 @@ export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | 
       document.removeEventListener('scroll', onScroll, true)
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [scopeRef])
+  }, [dismiss, scopeRef])
 
-  /** Adds the captured excerpt to this chat's quote stack — one click, one
-   * quote, no intermediate step. The optional comment is attached to the
-   * quote in the tray afterwards. */
-  const addSelectionToChat = (): void => {
+  /** Opens the optional comment field beside the fragment — the quote lands
+   * on the stack only when the field is confirmed. */
+  const openCommentField = (): void => {
     if (!floating || !stack) {
       return
     }
-    stack.addQuote(floating.messageId, floating.text, floating.source)
+    setComment('')
+    setCommenting(true)
+  }
+
+  /** Confirms the field: the captured excerpt lands on this chat's quote
+   * stack as exactly one annotation, carrying the entered comment (empty
+   * when the field was left blank). */
+  const commitComment = (): void => {
+    if (!floating || !stack) {
+      return
+    }
+    const quote = stack.addQuote(floating.messageId, floating.text, floating.source)
+    if (comment) {
+      stack.setQuoteComment(quote.id, comment)
+    }
+    dismiss()
     // The excerpt is captured; the highlight goes with it.
     window.getSelection()?.removeAllRanges()
-    setFloating(null)
   }
 
   /** Copies the captured plain-text excerpt — only that text, never markup —
@@ -276,22 +310,56 @@ export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | 
       ref={triggerRef}
       style={{ left: floating.x, top: floating.y - POPUP_GAP }}
     >
-      <button
-        className="flex items-center gap-1 rounded px-2 py-1 hover:bg-[color-mix(in_srgb,var(--ui-accent)_var(--theme-control-hover-accent-mix),var(--ui-bg-elevated))]"
-        onClick={addSelectionToChat}
-        type="button"
-      >
-        <QuoteIcon className="size-3.5" />
-        {t.quote.addToChat}
-      </button>
-      <button
-        className="flex items-center gap-1 rounded px-2 py-1 hover:bg-[color-mix(in_srgb,var(--ui-accent)_var(--theme-control-hover-accent-mix),var(--ui-bg-elevated))]"
-        onClick={copySelection}
-        type="button"
-      >
-        <CopyIcon className="size-3.5" />
-        {t.quote.copy}
-      </button>
+      {commenting && stack ? (
+        <>
+          <input
+            aria-label={t.quote.commentPlaceholder}
+            autoFocus
+            className="w-56 rounded border border-(--ui-stroke-tertiary) bg-transparent px-1.5 py-0.5 text-xs text-(--ui-text-primary) outline-hidden placeholder:text-(--ui-text-tertiary) focus:border-(--ui-stroke-secondary)"
+            data-slot="quote-selection-comment"
+            onChange={event => setComment(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                commitComment()
+              }
+            }}
+            // The surface's mousedown preventDefault (which keeps the
+            // selection alive) also cancels the default focus move; focus the
+            // field explicitly so clicking it still lands the caret.
+            onMouseDown={event => event.currentTarget.focus()}
+            placeholder={t.quote.commentPlaceholder}
+            value={comment}
+          />
+          <button
+            className="flex items-center gap-1 rounded px-2 py-1 hover:bg-[color-mix(in_srgb,var(--ui-accent)_var(--theme-control-hover-accent-mix),var(--ui-bg-elevated))]"
+            onClick={commitComment}
+            type="button"
+          >
+            <QuoteIcon className="size-3.5" />
+            {t.quote.addToChat}
+          </button>
+        </>
+      ) : (
+        <>
+          <button
+            className="flex items-center gap-1 rounded px-2 py-1 hover:bg-[color-mix(in_srgb,var(--ui-accent)_var(--theme-control-hover-accent-mix),var(--ui-bg-elevated))]"
+            onClick={openCommentField}
+            type="button"
+          >
+            <QuoteIcon className="size-3.5" />
+            {t.quote.addToChat}
+          </button>
+          <button
+            className="flex items-center gap-1 rounded px-2 py-1 hover:bg-[color-mix(in_srgb,var(--ui-accent)_var(--theme-control-hover-accent-mix),var(--ui-bg-elevated))]"
+            onClick={copySelection}
+            type="button"
+          >
+            <CopyIcon className="size-3.5" />
+            {t.quote.copy}
+          </button>
+        </>
+      )}
     </div>,
     document.body
   )
