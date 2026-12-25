@@ -286,6 +286,7 @@ export const zhHantOverrides = {
 
   quote: {
     commentPlaceholder: '新增註解…',
+    confirmQuote: '確認引用',
     remove: '刪除引用'
   }
 } satisfies TranslationOverrides

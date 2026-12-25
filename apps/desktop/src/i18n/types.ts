@@ -4808,6 +4808,8 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
     annotationCount: (count: number) => string
     /** Placeholder for the per-quote comment field in the composer tray. */
     commentPlaceholder: string
+    /** Accessible label for the inline field's blue confirmation checkmark. */
+    confirmQuote: string
     /** Selection-toolbar action: copy the selected fragment to the clipboard. */
     copy: string
     /** Aria-label of the button that drops one quote from the tray. */

@@ -4,8 +4,9 @@
  * When the user selects PART of an assistant reply (the whole selection must
  * live inside ONE assistant message), an opaque popover appears just above
  * the selection with two actions. "Add to chat" opens an optional inline
- * comment field beside the fragment; confirming it (Enter or the button)
- * adds exactly one annotation to the chat's scoped quote stack — the
+ * comment field beside the fragment; the field's blue checkmark button is
+ * the only confirmation — Enter in the field never confirms — and it adds
+ * exactly one annotation to the chat's scoped quote stack — the
  * composer tray — with the entered comment, or an empty one when the field
  * is left blank, and clears the selection. Escape, dismissal, or changing
  * the selection before confirming adds nothing; the selection collapse the
@@ -33,7 +34,7 @@ import { createPortal } from 'react-dom'
 
 import { useI18n } from '@/i18n'
 import { writeClipboardText } from '@/lib/clipboard'
-import { CopyIcon, QuoteIcon } from '@/lib/icons'
+import { CheckIcon, CopyIcon, QuoteIcon } from '@/lib/icons'
 
 import { type QuoteSourceOffsets, QuoteStackContext, selectionQuoteText } from './quote-stack'
 
@@ -333,12 +334,6 @@ export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | 
             className="w-56 rounded border border-(--ui-stroke-tertiary) bg-transparent px-1.5 py-0.5 text-xs text-(--ui-text-primary) outline-hidden placeholder:text-(--ui-text-tertiary) focus:border-(--ui-stroke-secondary)"
             data-slot="quote-selection-comment"
             onChange={event => setComment(event.target.value)}
-            onKeyDown={event => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                commitComment()
-              }
-            }}
             // The surface's mousedown preventDefault (which keeps the
             // selection alive) also cancels the default focus move; focus the
             // field explicitly so clicking it still lands the caret.
@@ -347,13 +342,19 @@ export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | 
             ref={commentInputRef}
             value={comment}
           />
+          {/* The only confirmation: a blue checkmark with an accessible
+              label. A real <button>, so the platform's keyboard activation
+              (Enter/Space on the focused button fires click) applies — the
+              field itself never confirms on Enter. */}
           <button
-            className="flex items-center gap-1 rounded px-2 py-1 hover:bg-[color-mix(in_srgb,var(--ui-accent)_var(--theme-control-hover-accent-mix),var(--ui-bg-elevated))]"
+            aria-label={t.quote.confirmQuote}
+            className="grid size-6 place-items-center rounded text-(--ui-blue) hover:bg-[color-mix(in_srgb,var(--ui-accent)_var(--theme-control-hover-accent-mix),var(--ui-bg-elevated))]"
+            data-slot="quote-selection-confirm"
             onClick={commitComment}
+            title={t.quote.confirmQuote}
             type="button"
           >
-            <QuoteIcon className="size-3.5" />
-            {t.quote.addToChat}
+            <CheckIcon className="size-3.5" />
           </button>
         </>
       ) : (

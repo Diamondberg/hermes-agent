@@ -188,6 +188,25 @@ function QuoteHighlightContent({
     }
   }, [markers, openQuoteId])
 
+  // A fresh text selection means the user is quoting something new: an open
+  // editor must not linger over it. Closing dismisses only the editor — the
+  // quote, its number and its comment stay in the stack. The editor's own
+  // autoFocus collapses the selection (isCollapsed), so opening it never
+  // trips this listener.
+  useEffect(() => {
+    if (openQuoteId === null) {
+      return
+    }
+    const onSelectionChange = (): void => {
+      const selection = document.getSelection()
+      if (selection && !selection.isCollapsed && selection.toString().trim() !== '') {
+        setOpenQuoteId(null)
+      }
+    }
+    document.addEventListener('selectionchange', onSelectionChange)
+    return () => document.removeEventListener('selectionchange', onSelectionChange)
+  }, [openQuoteId])
+
   // Message content can remount under a stable stack (session switch-in,
   // edit/reload); the debounced observer re-resolves the offsets so the mark
   // comes back. No observation while nothing is quoted.

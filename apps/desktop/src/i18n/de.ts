@@ -6114,6 +6114,7 @@ export const deOverrides = {
 
   quote: {
     commentPlaceholder: 'Kommentar hinzufügen…',
+    confirmQuote: 'Zitat bestätigen',
     remove: 'Zitat entfernen'
   }
 } satisfies TranslationOverrides

@@ -5293,6 +5293,7 @@ export const zhOverrides = {
 
   quote: {
     commentPlaceholder: '添加注释…',
+    confirmQuote: '确认引用',
     remove: '删除引用'
   }
 } satisfies TranslationOverrides

@@ -4449,6 +4449,7 @@ export const ruOverrides = {
     addToChat: 'Добавить в чат',
     annotationCount: count => `${count} ${RU_PLURAL(count, 'аннотация', 'аннотации', 'аннотаций')}`,
     commentPlaceholder: 'Добавьте комментарий…',
+    confirmQuote: 'Подтвердить цитату',
     copy: 'Копировать',
     remove: 'Удалить цитату'
   }

@@ -208,6 +208,7 @@ export const arOverrides = {
 
   quote: {
     commentPlaceholder: 'أضف تعليقًا…',
+    confirmQuote: 'تأكيد الاقتباس',
     remove: 'إزالة الاقتباس'
   }
 } satisfies TranslationOverrides

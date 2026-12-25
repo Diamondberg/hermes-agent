@@ -6095,6 +6095,7 @@ export const esOverrides = {
 
   quote: {
     commentPlaceholder: 'Añadir un comentario…',
+    confirmQuote: 'Confirmar cita',
     remove: 'Eliminar cita'
   }
 } satisfies TranslationOverrides

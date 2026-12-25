@@ -10,8 +10,8 @@
  *
  * The numbered markers are keyboard-accessible buttons: activating one opens
  * the optional comment editor beside it, edits write through the stack to
- * that quote alone (the tray reflects them), and Escape, quote removal, or a
- * chat switch closes the editor.
+ * that quote alone (the tray reflects them), and Escape, quote removal, a
+ * fresh selection, or a chat switch closes the editor.
  */
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { type RefObject } from 'react'
@@ -393,6 +393,42 @@ describe('QuoteHighlightLayer comment editor', () => {
     fireEvent.click(markers()[0])
     expect(editor()).toBeNull()
     expect(markers()[0].getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('a fresh selection closes the open editor and keeps the annotation', () => {
+    const stack = createQuoteStack()
+    const element = message('m1', ['the brown fox jumps'])
+    renderLayer(stack, element)
+    act(() => {
+      stack.addQuote('m1', 'brown fox', { start: 4, end: 13 })
+    })
+    const [quote] = stack.$quoteStack.get()
+    act(() => {
+      stack.setQuoteComment(quote.id, 'explain this')
+    })
+
+    fireEvent.click(markers()[0])
+    expect(editor()).not.toBeNull()
+
+    // A new selection means the user is quoting something new: the open
+    // editor must not linger over it — while the confirmed annotation, its
+    // number and its comment all stay.
+    const paragraph = element.querySelector('p')!
+    const range = globalThis.document.createRange()
+    range.selectNodeContents(paragraph)
+    const selection = globalThis.window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+    act(() => {
+      globalThis.document.dispatchEvent(new Event('selectionchange'))
+    })
+
+    expect(editor()).toBeNull()
+    expect(stack.$quoteStack.get()).toHaveLength(1)
+    expect(stack.$quoteStack.get()[0].comment).toBe('explain this')
+    expect(markers().map(marker => marker.textContent)).toEqual(['1'])
+
+    selection.removeAllRanges()
   })
 
   it('removing the opened quote closes the editor', () => {

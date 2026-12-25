@@ -6120,6 +6120,7 @@ export const frOverrides = {
 
   quote: {
     commentPlaceholder: 'Ajouter un commentaire…',
+    confirmQuote: 'Confirmer la citation',
     remove: 'Supprimer la citation'
   }
 } satisfies TranslationOverrides

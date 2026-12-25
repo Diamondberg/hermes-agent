@@ -2,8 +2,9 @@
 /**
  * The floating selection popover for annotations: "Add to chat" opens an
  * optional inline comment field beside the fragment, and confirming it
- * (Enter or the button) adds exactly one annotation to the chat's scoped
- * quote stack — with the entered comment, or empty when left blank — while
+ * (the field's blue checkmark button — Enter in the field never confirms)
+ * adds exactly one annotation to the chat's scoped quote stack — with the
+ * entered comment, or empty when left blank — while
  * "Copy" writes only the selected plain text to the clipboard and creates
  * nothing. Plus the invariants the popover must hold: accidental selections
  * show nothing and never enter the stack, a new selection replaces the
@@ -140,9 +141,16 @@ function commentField(): HTMLInputElement {
   return input!
 }
 
-/** Confirms the open comment field the way a user does: Enter. */
-function confirmWithEnter(): void {
-  fireEvent.keyDown(commentField(), { key: 'Enter' })
+/** The field's only confirmation: the blue checkmark button. */
+function confirmButton(): HTMLButtonElement {
+  const button = window.document.querySelector<HTMLButtonElement>('[data-slot="quote-selection-confirm"]')
+  expect(button, 'confirmation checkmark').toBeTruthy()
+  return button!
+}
+
+/** Confirms the open comment field the way a user does: the checkmark. */
+function confirmWithCheckmark(): void {
+  fireEvent.click(confirmButton())
 }
 
 afterEach(() => {
@@ -167,7 +175,7 @@ describe('SelectionQuoteAction add to chat', () => {
     expect(stack.$quoteStack.get()).toEqual([])
 
     fireEvent.change(commentField(), { target: { value: 'why this part' } })
-    confirmWithEnter()
+    confirmWithCheckmark()
 
     const quotes = stack.$quoteStack.get()
     expect(quotes).toHaveLength(1)
@@ -180,7 +188,7 @@ describe('SelectionQuoteAction add to chat', () => {
     // A second selection commits a second annotation — never a double-fire.
     selectFragment()
     fireEvent.click(popoverAction('Add to chat'))
-    confirmWithEnter()
+    confirmWithCheckmark()
     expect(stack.$quoteStack.get()).toHaveLength(2)
   })
 
@@ -188,14 +196,56 @@ describe('SelectionQuoteAction add to chat', () => {
     renderAction()
     selectFragment()
 
-    // The confirm button — not Enter — commits a field left blank.
+    // The checkmark — not Enter, not typing — commits a field left blank.
     fireEvent.click(popoverAction('Add to chat'))
-    fireEvent.click(popoverAction('Add to chat'))
+    confirmWithCheckmark()
 
     const quotes = stack.$quoteStack.get()
     expect(quotes).toHaveLength(1)
     expect(quotes[0]).toMatchObject({ comment: '', messageId: 'm1', text: FRAGMENT_TEXT })
     expect(window.document.querySelector('[data-slot="quote-selection-popover"]')).toBeNull()
+  })
+
+  it('does not confirm on Enter in the field', () => {
+    renderAction()
+    selectFragment()
+    fireEvent.click(popoverAction('Add to chat'))
+    fireEvent.change(commentField(), { target: { value: 'draft' } })
+
+    fireEvent.keyDown(commentField(), { key: 'Enter' })
+
+    // Enter in the field is not a confirmation: nothing entered the stack
+    // and the field stays open with the draft intact.
+    expect(stack.$quoteStack.get()).toEqual([])
+    expect(commentField().value).toBe('draft')
+    expect(window.document.querySelector('[data-slot="quote-selection-popover"]')).toBeTruthy()
+  })
+
+  it('offers the confirmation as a focusable blue checkmark button', () => {
+    renderAction()
+    selectFragment()
+    fireEvent.click(popoverAction('Add to chat'))
+    fireEvent.change(commentField(), { target: { value: 'the comment' } })
+
+    const button = confirmButton()
+    // A real <button>: the platform's keyboard activation (Enter/Space on
+    // the focused button fires click) applies to it. jsdom does not
+    // simulate that, so the contract pinned here is the button semantics
+    // themselves — focusable, labelled, and blue.
+    expect(button.tagName).toBe('BUTTON')
+    expect(button.getAttribute('aria-label')).toBe('Confirm quote')
+    expect(button.className).toContain('text-(--ui-blue)')
+
+    // Moving focus to the button (the Tab half of the keyboard path) keeps
+    // the typed draft; activating the focused button confirms with it —
+    // equivalent to the click path.
+    button.focus()
+    expect(window.document.activeElement).toBe(button)
+    expect(commentField().value).toBe('the comment')
+    fireEvent.click(button)
+
+    expect(stack.$quoteStack.get()).toHaveLength(1)
+    expect(stack.$quoteStack.get()[0]).toMatchObject({ comment: 'the comment', messageId: 'm1', text: FRAGMENT_TEXT })
   })
 
   it('records offsets of the selected occurrence when the excerpt repeats', () => {
@@ -207,10 +257,10 @@ describe('SelectionQuoteAction add to chat', () => {
 
     selectSubRange(6, 11)
     fireEvent.click(popoverAction('Add to chat'))
-    confirmWithEnter()
+    confirmWithCheckmark()
     selectSubRange(19, 24)
     fireEvent.click(popoverAction('Add to chat'))
-    confirmWithEnter()
+    confirmWithCheckmark()
 
     const quotes = stack.$quoteStack.get()
     expect(quotes).toHaveLength(2)
@@ -264,7 +314,7 @@ describe('SelectionQuoteAction add to chat', () => {
 
     // The fresh selection commits only itself.
     fireEvent.click(popoverAction('Add to chat'))
-    confirmWithEnter()
+    confirmWithCheckmark()
     const quotes = stack.$quoteStack.get()
     expect(quotes).toHaveLength(1)
     expect(quotes[0]).toMatchObject({ comment: '', text: 'the select' })
@@ -291,7 +341,7 @@ describe('SelectionQuoteAction add to chat', () => {
     // Confirming still commits exactly the originally captured fragment —
     // with the offsets the inline highlight and the numbered marker resolve
     // against.
-    confirmWithEnter()
+    confirmWithCheckmark()
     const quotes = stack.$quoteStack.get()
     expect(quotes).toHaveLength(1)
     expect(quotes[0]).toMatchObject({ comment: 'draft', messageId: 'm1', text: FRAGMENT_TEXT })
@@ -331,7 +381,7 @@ describe('SelectionQuoteAction add to chat', () => {
     // The new chat's flow works from a clean state.
     selectFragment()
     fireEvent.click(popoverAction('Add to chat'))
-    confirmWithEnter()
+    confirmWithCheckmark()
 
     expect(stackB.$quoteStack.get()).toHaveLength(1)
     expect(stackB.$quoteStack.get()[0]).toMatchObject({ comment: '', messageId: 'm1', text: FRAGMENT_TEXT })

@@ -4397,6 +4397,7 @@ export const jaOverrides = {
 
   quote: {
     commentPlaceholder: 'コメントを追加…',
+    confirmQuote: '引用を確認',
     remove: '引用を削除'
   }
 } satisfies TranslationOverrides
