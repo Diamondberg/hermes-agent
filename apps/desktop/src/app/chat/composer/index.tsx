@@ -1,15 +1,18 @@
 import { ComposerPrimitive } from '@assistant-ui/react'
 import { useStore } from '@nanostores/react'
+import { atom } from 'nanostores'
 import {
   type ClipboardEvent,
   type FormEvent,
   type KeyboardEvent,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef
 } from 'react'
 
+import { type PendingQuote, QuoteStackContext } from '@/app/chat/quote/quote-stack'
 import { useTourMarker } from '@/app/chat/tour-marker'
 import { useHudComposerDrag } from '@/app/hud/composer-drag'
 import { ComposerSurfaceBacking } from '@/app/redesign/composer-surface-backing'
@@ -135,7 +138,9 @@ import {
 } from './url-refs'
 import { VoiceActivity, VoicePlaybackActivity } from './voice-activity'
 
-
+// Stable empty subscription for a composer rendered outside a chat view (no
+// QuoteStackContext provider — tests, stories): the quote count stays 0.
+const noPendingQuotes = atom<PendingQuote[]>([])
 
 /** The Portal/Classic surface split (body, input a11y label, classic-only dictation banner), kept
  *  out of ChatBar's own branch count. `portal` is the simplified composer, not the HUD. */
@@ -685,7 +690,14 @@ export function ChatBar({
     sessionKey: activeQueueSessionKey
   })
 
-  const hasComposerPayload = hasText || attachments.length > 0
+  // Confirmed quotes are part of the payload: the tray's rows fold into the
+  // outgoing message at send time (quote/quote-stack.ts), so a quote-only
+  // draft must show the send affordances — not the empty-draft voice UI —
+  // and stay submittable. Subscribe to this chat's stack; outside a chat
+  // view there is none, and the count stays 0.
+  const quoteStack = useContext(QuoteStackContext)
+  const pendingQuotes = useStore(quoteStack?.$quoteStack ?? noPendingQuotes)
+  const hasComposerPayload = hasText || attachments.length > 0 || pendingQuotes.length > 0
   const { cardWaiting } = useCardWaitingSubmit(sessionId ?? null, busy, hasComposerPayload)
   const replyPaused = useReplyPaused(activeQueueSessionKey, sessionId)
 
@@ -1344,7 +1356,11 @@ export function ChatBar({
       // would drain the queue instead of sending. submitDraft() re-syncs and
       // sends the live editor text.
       const editorText = liveComposerDraft(editorRef.current, draftRef.current)
-      const hasLivePayload = editorText.trim().length > 0 || attachments.length > 0
+      // Quotes are a live payload too — read the stack at the keypress, for
+      // the same reason as the DOM text above: the render-lagged subscription
+      // must not drop a quote confirmed a frame ago.
+      const hasLiveQuote = quoteStack !== null && quoteStack.$quoteStack.get().length > 0
+      const hasLivePayload = editorText.trim().length > 0 || attachments.length > 0 || hasLiveQuote
 
       if (isEnterBlocked(sessionLoading, disabled, replyPaused, blockPendingPaste)) {
         return

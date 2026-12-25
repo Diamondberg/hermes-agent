@@ -1,6 +1,7 @@
 import { SLASH_COMMAND_RE } from '@hermes/shared'
-import { type RefObject, useLayoutEffect, useRef } from 'react'
+import { type RefObject, useContext, useLayoutEffect, useRef } from 'react'
 
+import { QuoteStackContext } from '@/app/chat/quote/quote-stack'
 import { usePaneVisible } from '@/components/pane-shell/pane-visibility'
 import { translateNow, useI18n } from '@/i18n'
 import { isSlashCommandText } from '@/lib/chat-runtime'
@@ -162,6 +163,11 @@ export function useComposerSubmit({
   const surfaceId = useComposerSurfaceId()
   const { t } = useI18n()
   const replyPaused = useReplyPaused(activeQueueSessionKey, sessionId)
+  // The chat's confirmed inline quotes (quote/quote-stack.ts): they fold into
+  // the outgoing message inside use-middleware-submit, so a quote-only draft
+  // is a real payload here too. Read the stack live at each send decision —
+  // no subscription needed, the value is consumed at submit time.
+  const quoteStack = useContext(QuoteStackContext)
 
   // Shared send primitive: fire onSubmit, and if the gateway rejects (accepted
   // === false) or throws, re-stash the draft so the words survive. Repaint it
@@ -544,7 +550,10 @@ export function useComposerSubmit({
       }
     }
 
-    if (!attachments.length && !slashCommand && answerParkedCard(sessionId ?? '', text.trim(), restore)) {
+    // A quote-only draft carries no typed answer — the composed quote rides
+    // dispatchSubmit, which this path bypasses — so the card is skipped and
+    // the quote goes out as the next turn instead of an empty answer.
+    if (!attachments.length && !slashCommand && text.trim() && answerParkedCard(sessionId ?? '', text.trim(), restore)) {
       triggerHaptic('submit')
       resetBrowseState(sessionId)
       clearDraft()
@@ -642,7 +651,12 @@ export function useComposerSubmit({
 
     const editorHadFocus = editorHasFocus()
     const text = readDraftText()
-    const payloadPresent = text.trim().length > 0 || attachments.length > 0
+    // A confirmed quote is payload even with no typed text: it folds into the
+    // outgoing message at send time, so the send path must treat a quote-only
+    // draft like any other payload — not as the empty draft that stops the
+    // turn or drains the queue.
+    const hasPendingQuotes = quoteStack !== null && quoteStack.$quoteStack.get().length > 0
+    const payloadPresent = text.trim().length > 0 || attachments.length > 0 || hasPendingQuotes
 
     // An attached `/queue` goes before the hold: it queues while the reply is paused, like the
     // plain words it carries (the guard above lets a disabled composer through only then).
