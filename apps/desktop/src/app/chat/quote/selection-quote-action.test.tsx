@@ -7,8 +7,9 @@
  * "Copy" writes only the selected plain text to the clipboard and creates
  * nothing. Plus the invariants the popover must hold: accidental selections
  * show nothing and never enter the stack, a new selection replaces the
- * unconfirmed popover or field, Escape dismisses either without touching
- * the stack, a capture never crosses chats (swapping the scoped stack drops
+ * unconfirmed popover or field, the selection collapse the field's own focus
+ * causes keeps both, Escape dismisses either without touching the stack, a
+ * capture never crosses chats (swapping the scoped stack drops
  * it), and the popup clamps itself inside the viewport (flip below near the
  * top edge, edge clamping, close on scroll).
  */
@@ -269,18 +270,33 @@ describe('SelectionQuoteAction add to chat', () => {
     expect(quotes[0]).toMatchObject({ comment: '', text: 'the select' })
   })
 
-  it('collapsing the selection while the comment field is open adds nothing', () => {
-    renderAction()
+  it('keeps the open comment field through the selection collapse its focus causes', () => {
+    const { scope } = renderAction()
     selectFragment()
     fireEvent.click(popoverAction('Add to chat'))
+    fireEvent.change(commentField(), { target: { value: 'draft' } })
 
+    // Focusing the field collapses the native selection in real Chromium —
+    // the selection anchor moves into the field and a selectionchange fires
+    // (verified against Electron). That editor-triggered cancellation must
+    // not dismiss the field or drop the captured fragment.
     act(() => {
       window.getSelection()?.removeAllRanges()
       window.document.dispatchEvent(new Event('selectionchange'))
     })
 
-    expect(window.document.querySelector('[data-slot="quote-selection-popover"]')).toBeNull()
+    expect(commentField().value).toBe('draft')
     expect(stack.$quoteStack.get()).toEqual([])
+
+    // Confirming still commits exactly the originally captured fragment —
+    // with the offsets the inline highlight and the numbered marker resolve
+    // against.
+    confirmWithEnter()
+    const quotes = stack.$quoteStack.get()
+    expect(quotes).toHaveLength(1)
+    expect(quotes[0]).toMatchObject({ comment: 'draft', messageId: 'm1', text: FRAGMENT_TEXT })
+    const messageText = scope.querySelector('[data-slot="aui_assistant-message-root"]')!.textContent ?? ''
+    expect(messageText.slice(quotes[0].sourceStart, quotes[0].sourceEnd)).toBe(FRAGMENT_TEXT)
   })
 
   it('drops the shown popover when the scoped stack changes (chat switch)', () => {

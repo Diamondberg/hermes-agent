@@ -8,9 +8,11 @@
  * adds exactly one annotation to the chat's scoped quote stack — the
  * composer tray — with the entered comment, or an empty one when the field
  * is left blank, and clears the selection. Escape, dismissal, or changing
- * the selection before confirming adds nothing. "Copy" copies the selected
- * plain text to the clipboard and creates nothing. A collapsed caret, a
- * selection in the composer, or a cross-message selection shows nothing.
+ * the selection before confirming adds nothing; the selection collapse the
+ * field's own focus causes keeps the field and its capture instead. "Copy"
+ * copies the selected plain text to the clipboard and creates nothing. A
+ * collapsed caret, a selection in the composer, or a cross-message selection
+ * shows nothing.
  *
  * Each chat surface mounts one of these, scoped through `scopeRef`, so tiled
  * surfaces never double the button on the same selection. A new selection
@@ -221,11 +223,24 @@ export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | 
   }
 
   const triggerRef = useRef<null | HTMLDivElement>(null)
+  // The open comment field's node doubles as the synchronous "field is open"
+  // signal for the selectionchange handler below, whose effect closure would
+  // otherwise read stale state.
+  const commentInputRef = useRef<null | HTMLInputElement>(null)
   useViewportClampedPlacement(floating ? { bottom: floating.bottom, x: floating.x, y: floating.y } : null, triggerRef)
 
   useEffect(() => {
     const onSelectionChange = (): void => {
-      setFloating(captureQuotableSelection(scopeRef.current))
+      const next = captureQuotableSelection(scopeRef.current)
+      // Opening the comment field focuses it, and Chromium collapses the
+      // native selection on that focus: the selection anchor moves into the
+      // field and a selectionchange fires. That cancellation belongs to the
+      // editor opening, not to the user — while the field is open, keep the
+      // captured fragment and the unsaved draft.
+      if (next === null && commentInputRef.current != null) {
+        return
+      }
+      setFloating(next)
       // A new selection replaces an unconfirmed comment field in place; the
       // draft dies with it and nothing entered the stack along the way.
       setCommenting(false)
@@ -329,6 +344,7 @@ export function SelectionQuoteAction({ scopeRef }: { scopeRef: RefObject<null | 
             // field explicitly so clicking it still lands the caret.
             onMouseDown={event => event.currentTarget.focus()}
             placeholder={t.quote.commentPlaceholder}
+            ref={commentInputRef}
             value={comment}
           />
           <button
