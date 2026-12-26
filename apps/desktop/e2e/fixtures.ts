@@ -191,7 +191,8 @@ function writeEmptyConfig(hermesHome: string): void {
  *  - HERMES_DESKTOP_USER_DATA_DIR → sandbox electron-user-data
  *  - HERMES_DESKTOP_IGNORE_EXISTING=1 → skip the installed runtime
  *    (we want the dev checkout at REPO_ROOT)
- *  - HERMES_DESKTOP_HERMES_ROOT → REPO_ROOT (dev checkout resolution)
+ *  - HERMES_DESKTOP_HERMES_ROOT → the exported override (test-only local
+ *    runtime root), else REPO_ROOT (dev checkout resolution)
  *  - HERMES_DESKTOP_APP_NAME → unique-ish per test (avoids single-instance lock)
  *  - XDG_RUNTIME_DIR → ensure Electron has a writable runtime dir on Linux
  */
@@ -222,7 +223,7 @@ export function buildAppEnv(sandbox: Sandbox, extra: Record<string, string> = {}
     // either, so only local runs ever took that path.
     HERMES_DESKTOP_ISOLATED_BACKEND: '1',
     HOME: sandbox.root,
-    HERMES_DESKTOP_HERMES_ROOT: REPO_ROOT,
+    HERMES_DESKTOP_HERMES_ROOT: process.env.HERMES_DESKTOP_HERMES_ROOT?.trim() || REPO_ROOT,
     HERMES_DESKTOP_APP_NAME: `HermesE2E-${Date.now()}`,
     // `app.close()` in teardown must exit even when a spec leaves a turn
     // mid-flight — otherwise the quit confirmation waits on a click that no
